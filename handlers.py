@@ -6,6 +6,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from database import Database
 import os
+import re
 
 router = Router()
 db = Database()
@@ -15,12 +16,7 @@ MAIN_GROUP_ID = int(os.getenv("MAIN_GROUP_ID", "0"))
 
 class OrderStates(StatesGroup):
     """Состояния для создания заявки"""
-    waiting_address = State()
-    waiting_date = State()
-    waiting_time = State()
-    waiting_phone = State()
-    waiting_device_type = State()
-    waiting_problem = State()
+    waiting_order_data = State()
     waiting_chat_selection = State()
 
 
@@ -38,72 +34,94 @@ class ReportStates(StatesGroup):
     waiting_refusal_reason = State()
 
 
+def parse_order_data(text: str) -> dict:
+    """Парсинг данных заявки из одного сообщения"""
+    # Формат: Адрес: ..., Дата: ..., Время: ..., Телефон: ..., Техника: ..., Проблема: ...
+    data = {}
+    
+    # Паттерны для извлечения данных
+    patterns = {
+        'address': r'(?:Адрес|адрес)[:\s]+(.+?)(?:\n|$)',
+        'date': r'(?:Дата|дата)[:\s]+(.+?)(?:\n|$)',
+        'time': r'(?:Время|время)[:\s]+(.+?)(?:\n|$)',
+        'phone': r'(?:Телефон|телефон)[:\s]+(.+?)(?:\n|$)',
+        'device_type': r'(?:Техника|техника|Тип техники|тип техники)[:\s]+(.+?)(?:\n|$)',
+        'problem': r'(?:Проблема|проблема)[:\s]+(.+?)(?:\n|$)',
+    }
+    
+    for key, pattern in patterns.items():
+        match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
+        if match:
+            data[key] = match.group(1).strip()
+    
+    return data
+
+
 @router.message(Command("start"))
 async def cmd_start(message: Message):
     """Обработчик команды /start"""
     await message.answer(
-        "Добро пожаловать! Используйте /new_order для создания новой заявки."
+        "Добро пожаловать!\n\n"
+        "Команды:\n"
+        "/new_order - создать новую заявку\n"
+        "/orders - список заявок\n"
+        "/add_master - добавить чат мастера"
     )
 
 
 @router.message(Command("new_order"))
 async def cmd_new_order(message: Message, state: FSMContext):
     """Начало создания новой заявки"""
-    await state.set_state(OrderStates.waiting_address)
-    await message.answer("Введите адрес:")
+    await state.set_state(OrderStates.waiting_order_data)
+    await message.answer(
+        "Введите данные заявки одним сообщением в формате:\n\n"
+        "Адрес: ул. Примерная, д. 1\n"
+        "Дата: 2024-01-15\n"
+        "Время: 14:00\n"
+        "Телефон: +79001234567\n"
+        "Техника: Холодильник\n"
+        "Проблема: Не включается"
+    )
 
 
-@router.message(OrderStates.waiting_address)
-async def process_address(message: Message, state: FSMContext):
-    """Обработка адреса"""
-    await state.update_data(address=message.text)
-    await state.set_state(OrderStates.waiting_date)
-    await message.answer("Введите дату (например, 2024-01-15):")
-
-
-@router.message(OrderStates.waiting_date)
-async def process_date(message: Message, state: FSMContext):
-    """Обработка даты"""
-    await state.update_data(date=message.text)
-    await state.set_state(OrderStates.waiting_time)
-    await message.answer("Введите время (например, 14:00):")
-
-
-@router.message(OrderStates.waiting_time)
-async def process_time(message: Message, state: FSMContext):
-    """Обработка времени"""
-    await state.update_data(time=message.text)
-    await state.set_state(OrderStates.waiting_phone)
-    await message.answer("Введите номер телефона:")
-
-
-@router.message(OrderStates.waiting_phone)
-async def process_phone(message: Message, state: FSMContext):
-    """Обработка телефона"""
-    await state.update_data(phone=message.text)
-    await state.set_state(OrderStates.waiting_device_type)
-    await message.answer("Введите тип техники:")
-
-
-@router.message(OrderStates.waiting_device_type)
-async def process_device_type(message: Message, state: FSMContext):
-    """Обработка типа техники"""
-    await state.update_data(device_type=message.text)
-    await state.set_state(OrderStates.waiting_problem)
-    await message.answer("Опишите проблему:")
-
-
-@router.message(OrderStates.waiting_problem)
-async def process_problem(message: Message, state: FSMContext):
-    """Обработка проблемы и выбор чатов для рассылки"""
-    await state.update_data(problem=message.text)
+@router.message(OrderStates.waiting_order_data)
+async def process_order_data(message: Message, state: FSMContext):
+    """Обработка данных заявки"""
+    data = parse_order_data(message.text)
+    
+    # Проверяем наличие всех полей
+    required_fields = ['address', 'date', 'time', 'phone', 'device_type', 'problem']
+    missing_fields = [field for field in required_fields if field not in data]
+    
+    if missing_fields:
+        await message.answer(
+            f"Не все поля заполнены. Отсутствуют: {', '.join(missing_fields)}\n\n"
+            "Пожалуйста, введите данные в правильном формате."
+        )
+        return
+    
+    # Сохраняем данные и создаем заявку
+    order_id = await db.create_order(
+        address=data['address'],
+        date=data['date'],
+        time=data['time'],
+        phone=data['phone'],
+        device_type=data['device_type'],
+        problem=data['problem']
+    )
+    
+    await state.update_data(order_id=order_id, order_data=data)
     await state.set_state(OrderStates.waiting_chat_selection)
     
     # Получаем список чатов мастеров
     master_chats = await db.get_master_chats()
     
     if not master_chats:
-        await message.answer("Нет доступных чатов мастеров. Добавьте чаты через /add_master")
+        await message.answer(
+            f"✅ Заявка #{order_id} создана!\n\n"
+            "Нет доступных чатов мастеров. Добавьте чаты через /add_master, "
+            "затем используйте /orders для отправки заявки."
+        )
         await state.clear()
         return
     
@@ -127,13 +145,14 @@ async def process_problem(message: Message, state: FSMContext):
     
     keyboard.append([
         InlineKeyboardButton(
-            text="Завершить выбор",
-            callback_data="finish_chat_selection"
+            text="Сохранить без отправки",
+            callback_data="save_without_send"
         )
     ])
     
     await message.answer(
-        "Выберите чаты для рассылки заявки:",
+        f"✅ Заявка #{order_id} создана!\n\n"
+        "Выберите чаты для отправки:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
     )
 
@@ -153,14 +172,27 @@ async def process_chat_selection(callback: CallbackQuery, state: FSMContext):
         chat_id = int(chat_id_str)
         if chat_id not in selected_chats:
             selected_chats.append(chat_id)
+        else:
+            selected_chats.remove(chat_id)
     
     await state.update_data(selected_chats=selected_chats)
     await callback.answer(f"Выбрано чатов: {len(selected_chats)}")
 
 
-@router.callback_query(F.data == "finish_chat_selection")
-async def finish_chat_selection(callback: CallbackQuery, state: FSMContext, bot: Bot):
-    """Завершение выбора чатов и создание заявки"""
+@router.callback_query(F.data == "save_without_send")
+async def save_without_send(callback: CallbackQuery, state: FSMContext):
+    """Сохранение заявки без отправки"""
+    data = await state.get_data()
+    order_id = data.get('order_id')
+    
+    await callback.message.edit_text(f"✅ Заявка #{order_id} сохранена!\nИспользуйте /orders для управления заявками.")
+    await state.clear()
+
+
+@router.callback_query(F.data.startswith("send_order_"))
+async def send_order_to_chats(callback: CallbackQuery, state: FSMContext, bot: Bot):
+    """Отправка заявки в выбранные чаты"""
+    order_id = int(callback.data.replace("send_order_", ""))
     data = await state.get_data()
     selected_chats = data.get("selected_chats", [])
     
@@ -168,25 +200,20 @@ async def finish_chat_selection(callback: CallbackQuery, state: FSMContext, bot:
         await callback.answer("Выберите хотя бы один чат!", show_alert=True)
         return
     
-    # Создаем заявку в БД
-    order_id = await db.create_order(
-        address=data['address'],
-        date=data['date'],
-        time=data['time'],
-        phone=data['phone'],
-        device_type=data['device_type'],
-        problem=data['problem']
-    )
+    order = await db.get_order(order_id)
+    if not order:
+        await callback.answer("Заявка не найдена!", show_alert=True)
+        return
     
     # Формируем текст заявки
     order_text = (
         f"📋 Новая заявка #{order_id}\n\n"
-        f"📍 Адрес: {data['address']}\n"
-        f"📅 Дата: {data['date']}\n"
-        f"🕐 Время: {data['time']}\n"
-        f"📞 Телефон: {data['phone']}\n"
-        f"🔧 Тип техники: {data['device_type']}\n"
-        f"❓ Проблема: {data['problem']}\n"
+        f"📍 Адрес: {order['address']}\n"
+        f"📅 Дата: {order['date']}\n"
+        f"🕐 Время: {order['time']}\n"
+        f"📞 Телефон: {order['phone']}\n"
+        f"🔧 Тип техники: {order['device_type']}\n"
+        f"❓ Проблема: {order['problem']}\n"
     )
     
     # Создаем кнопку "Принял"
@@ -198,6 +225,7 @@ async def finish_chat_selection(callback: CallbackQuery, state: FSMContext, bot:
     ]])
     
     # Отправляем заявку в выбранные чаты
+    sent_count = 0
     for chat_id in selected_chats:
         try:
             await bot.send_message(
@@ -205,21 +233,303 @@ async def finish_chat_selection(callback: CallbackQuery, state: FSMContext, bot:
                 text=order_text,
                 reply_markup=accept_keyboard
             )
+            sent_count += 1
         except Exception as e:
             print(f"Ошибка отправки в чат {chat_id}: {e}")
     
     # Отправляем уведомление в основную группу
-    if MAIN_GROUP_ID:
+    if MAIN_GROUP_ID and MAIN_GROUP_ID != 0 and sent_count > 0:
         try:
             await bot.send_message(
                 chat_id=MAIN_GROUP_ID,
-                text=f"✅ Заявка #{order_id} отправлена в {len(selected_chats)} чат(ов)"
+                text=f"✅ Заявка #{order_id} отправлена в {sent_count} чат(ов)"
             )
         except Exception as e:
             print(f"Ошибка отправки в основную группу: {e}")
     
-    await callback.message.edit_text("✅ Заявка создана и отправлена!")
+    await callback.message.edit_text(f"✅ Заявка #{order_id} отправлена в {sent_count} чат(ов)!")
     await state.clear()
+
+
+@router.message(Command("orders"))
+async def cmd_orders(message: Message):
+    """Показать список заявок"""
+    orders = await db.get_all_orders()
+    
+    if not orders:
+        await message.answer("Нет заявок.")
+        return
+    
+    # Показываем последние 10 заявок
+    recent_orders = orders[:10]
+    
+    keyboard = []
+    for order in recent_orders:
+        status_emoji = {
+            'new': '🆕',
+            'accepted': '✅',
+            'completed': '✔️',
+            'cancelled': '❌',
+            'refused': '🚫',
+            'long_repair': '⏳'
+        }.get(order['status'], '📋')
+        
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"{status_emoji} Заявка #{order['id']} - {order['address'][:30]}",
+                callback_data=f"view_order_{order['id']}"
+            )
+        ])
+    
+    await message.answer(
+        f"📋 Список заявок (показано {len(recent_orders)} из {len(orders)}):",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+
+
+@router.callback_query(F.data.startswith("view_order_"))
+async def view_order(callback: CallbackQuery, state: FSMContext):
+    """Просмотр заявки и меню управления"""
+    order_id = int(callback.data.replace("view_order_", ""))
+    order = await db.get_order(order_id)
+    
+    if not order:
+        await callback.answer("Заявка не найдена!", show_alert=True)
+        return
+    
+    status_text = {
+        'new': 'Новая',
+        'accepted': 'Принята',
+        'completed': 'Завершена',
+        'cancelled': 'Отменена',
+        'refused': 'Отказ',
+        'long_repair': 'Длительный ремонт'
+    }.get(order['status'], order['status'])
+    
+    order_text = (
+        f"📋 Заявка #{order_id}\n\n"
+        f"📍 Адрес: {order['address']}\n"
+        f"📅 Дата: {order['date']}\n"
+        f"🕐 Время: {order['time']}\n"
+        f"📞 Телефон: {order['phone']}\n"
+        f"🔧 Тип техники: {order['device_type']}\n"
+        f"❓ Проблема: {order['problem']}\n"
+        f"📊 Статус: {status_text}\n"
+    )
+    
+    if order['master_username']:
+        order_text += f"👤 Мастер: @{order['master_username']}\n"
+    
+    # Меню управления заявкой
+    keyboard = []
+    
+    # Кнопка отправки заявки
+    if order['status'] == 'new':
+        keyboard.append([
+            InlineKeyboardButton(
+                text="📤 Отправить заявку",
+                callback_data=f"select_chats_for_order_{order_id}"
+            )
+        ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="🔙 Назад к списку",
+            callback_data="back_to_orders"
+        )
+    ])
+    
+    await callback.message.edit_text(
+        order_text,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("select_chats_for_order_"))
+async def select_chats_for_order(callback: CallbackQuery, state: FSMContext):
+    """Выбор чатов для отправки заявки"""
+    order_id = int(callback.data.replace("select_chats_for_order_", ""))
+    
+    await state.update_data(order_id=order_id, selected_chats=[])
+    
+    # Получаем список чатов мастеров
+    master_chats = await db.get_master_chats()
+    
+    if not master_chats:
+        await callback.answer("Нет доступных чатов мастеров!", show_alert=True)
+        return
+    
+    # Создаем клавиатуру с выбором чатов
+    keyboard = []
+    for chat in master_chats:
+        chat_name = chat.get('master_name', f"Чат {chat['chat_id']}")
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"☐ {chat_name}",
+                callback_data=f"toggle_chat_{chat['chat_id']}"
+            )
+        ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="✅ Выбрать все",
+            callback_data="select_all_chats"
+        )
+    ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="📤 Отправить",
+            callback_data=f"send_order_{order_id}"
+        )
+    ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="🔙 Назад",
+            callback_data=f"view_order_{order_id}"
+        )
+    ])
+    
+    await callback.message.edit_text(
+        f"Выберите чаты для отправки заявки #{order_id}:",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+
+
+@router.callback_query(F.data.startswith("toggle_chat_"))
+async def toggle_chat(callback: CallbackQuery, state: FSMContext):
+    """Переключение выбора чата"""
+    chat_id = int(callback.data.replace("toggle_chat_", ""))
+    data = await state.get_data()
+    selected_chats = data.get("selected_chats", [])
+    
+    if chat_id in selected_chats:
+        selected_chats.remove(chat_id)
+    else:
+        selected_chats.append(chat_id)
+    
+    await state.update_data(selected_chats=selected_chats)
+    
+    # Обновляем клавиатуру
+    master_chats = await db.get_master_chats()
+    keyboard = []
+    for chat in master_chats:
+        chat_name = chat.get('master_name', f"Чат {chat['chat_id']}")
+        is_selected = chat['chat_id'] in selected_chats
+        checkbox = "☑️" if is_selected else "☐"
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"{checkbox} {chat_name}",
+                callback_data=f"toggle_chat_{chat['chat_id']}"
+            )
+        ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="✅ Выбрать все",
+            callback_data="select_all_chats"
+        )
+    ])
+    
+    order_id = data.get('order_id')
+    keyboard.append([
+        InlineKeyboardButton(
+            text="📤 Отправить",
+            callback_data=f"send_order_{order_id}"
+        )
+    ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="🔙 Назад",
+            callback_data=f"view_order_{order_id}"
+        )
+    ])
+    
+    await callback.message.edit_reply_markup(
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+    await callback.answer(f"Выбрано: {len(selected_chats)}")
+
+
+@router.callback_query(F.data == "select_all_chats")
+async def select_all_chats(callback: CallbackQuery, state: FSMContext):
+    """Выбор всех чатов"""
+    master_chats = await db.get_master_chats()
+    selected_chats = [chat['chat_id'] for chat in master_chats]
+    await state.update_data(selected_chats=selected_chats)
+    
+    # Обновляем клавиатуру
+    keyboard = []
+    for chat in master_chats:
+        chat_name = chat.get('master_name', f"Чат {chat['chat_id']}")
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"☑️ {chat_name}",
+                callback_data=f"toggle_chat_{chat['chat_id']}"
+            )
+        ])
+    
+    data = await state.get_data()
+    order_id = data.get('order_id')
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="✅ Выбрать все",
+            callback_data="select_all_chats"
+        )
+    ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="📤 Отправить",
+            callback_data=f"send_order_{order_id}"
+        )
+    ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="🔙 Назад",
+            callback_data=f"view_order_{order_id}"
+        )
+    ])
+    
+    await callback.message.edit_reply_markup(
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+    await callback.answer(f"Выбрано всех: {len(selected_chats)}")
+
+
+@router.callback_query(F.data == "back_to_orders")
+async def back_to_orders(callback: CallbackQuery):
+    """Возврат к списку заявок"""
+    orders = await db.get_all_orders()
+    recent_orders = orders[:10]
+    
+    keyboard = []
+    for order in recent_orders:
+        status_emoji = {
+            'new': '🆕',
+            'accepted': '✅',
+            'completed': '✔️',
+            'cancelled': '❌',
+            'refused': '🚫',
+            'long_repair': '⏳'
+        }.get(order['status'], '📋')
+        
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"{status_emoji} Заявка #{order['id']} - {order['address'][:30]}",
+                callback_data=f"view_order_{order['id']}"
+            )
+        ])
+    
+    await callback.message.edit_text(
+        f"📋 Список заявок (показано {len(recent_orders)} из {len(orders)}):",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
 
 
 @router.callback_query(F.data.startswith("accept_order_"))
@@ -236,7 +546,7 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
     )
     
     # Уведомляем основную группу
-    if MAIN_GROUP_ID:
+    if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         order = await db.get_order(order_id)
         if order:
             notification = (
@@ -247,7 +557,7 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
             try:
                 await bot.send_message(chat_id=MAIN_GROUP_ID, text=notification)
             except Exception as e:
-                print(f"Ошибка отправки уведомления: {e}")
+                print(f"Ошибка отправки уведомления в основную группу: {e}")
     
     await callback.message.edit_text(
         f"✅ Вы приняли заявку #{order_id}\n\n"
@@ -354,7 +664,7 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
         )
         
         # Отправляем в основную группу
-        if MAIN_GROUP_ID:
+        if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
             try:
                 await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
             except Exception as e:
@@ -506,11 +816,15 @@ async def process_refusal_reason(message: Message, state: FSMContext, bot: Bot):
 
 
 @router.message(Command("add_master"))
-async def cmd_add_master(message: Message):
+async def cmd_add_master(message: Message, bot: Bot):
     """Добавление чата мастера"""
     chat_id = message.chat.id
-    master_name = message.from_user.full_name
     
-    await db.add_master_chat(chat_id, master_name)
-    await message.answer(f"✅ Чат добавлен как чат мастера (ID: {chat_id})")
-
+    # Получаем название чата
+    if message.chat.type in ['group', 'supergroup']:
+        chat_title = message.chat.title
+    else:
+        chat_title = message.from_user.full_name or f"Чат {chat_id}"
+    
+    await db.add_master_chat(chat_id, chat_title)
+    await message.answer(f"✅ Чат '{chat_title}' добавлен как чат мастера (ID: {chat_id})")

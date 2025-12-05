@@ -88,6 +88,23 @@ class Database:
                 row = await cursor.fetchone()
                 return dict(row) if row else None
 
+    async def get_all_orders(self, status: str = None) -> List[Dict]:
+        """Получение всех заявок, опционально с фильтром по статусу"""
+        async with aiosqlite.connect(self.db_path) as db:
+            db.row_factory = aiosqlite.Row
+            if status:
+                async with db.execute(
+                    "SELECT * FROM orders WHERE status = ? ORDER BY id DESC", (status,)
+                ) as cursor:
+                    rows = await cursor.fetchall()
+                    return [dict(row) for row in rows]
+            else:
+                async with db.execute(
+                    "SELECT * FROM orders ORDER BY id DESC"
+                ) as cursor:
+                    rows = await cursor.fetchall()
+                    return [dict(row) for row in rows]
+
     async def update_order_status(
         self, order_id: int, status: str, master_chat_id: int = None, master_username: str = None
     ):
