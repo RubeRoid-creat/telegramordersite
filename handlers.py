@@ -25,6 +25,16 @@ def get_main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True)
 
 
+async def get_master_menu() -> ReplyKeyboardMarkup:
+    """Создание меню для мастера"""
+    keyboard = [
+        [KeyboardButton(text="📋 Мои заявки")],
+        [KeyboardButton(text="➕ Создать новую заявку")],
+        [KeyboardButton(text="📋 Список заявок")]
+    ]
+    return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True)
+
+
 class OrderStates(StatesGroup):
     """Состояния для создания заявки"""
     waiting_order_data = State()
@@ -367,6 +377,64 @@ async def menu_masters(message: Message):
     await message.answer(masters_text, reply_markup=get_main_menu())
 
 
+@router.message(F.text == "📋 Мои заявки")
+async def menu_my_orders(message: Message):
+    """Обработчик кнопки меню - мои заявки (для мастеров)"""
+    chat_id = message.chat.id
+    
+    # Проверяем, является ли чат чатом мастера
+    is_master = await db.is_master_chat(chat_id)
+    if not is_master:
+        await message.answer(
+            "Эта функция доступна только для мастеров.",
+            reply_markup=get_main_menu()
+        )
+        return
+    
+    # Получаем заявки мастера
+    orders = await db.get_master_orders(chat_id)
+    
+    if not orders:
+        await message.answer(
+            "У вас пока нет принятых заявок.",
+            reply_markup=await get_master_menu()
+        )
+        return
+    
+    # Формируем список заявок
+    keyboard = []
+    for order in orders[:10]:  # Показываем последние 10
+        status_emoji = {
+            'new': '🆕',
+            'accepted': '✅',
+            'completed': '✔️',
+            'cancelled': '❌',
+            'refused': '🚫',
+            'long_repair': '⏳'
+        }.get(order['status'], '📋')
+        
+        # Получаем текст для отображения
+        display_text = ""
+        if order.get('address'):
+            display_text = order['address'][:30]
+        elif order.get('full_text'):
+            display_text = order['full_text'][:30]
+        else:
+            display_text = "Без описания"
+        
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"{status_emoji} Заявка #{order['id']} - {display_text}",
+                callback_data=f"view_master_order_{order['id']}"
+            )
+        ])
+    
+    await message.answer(
+        f"📋 Мои заявки (показано {len(orders[:10])} из {len(orders)}):",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+
+
 @router.callback_query(F.data.startswith("view_order_"))
 async def view_order(callback: CallbackQuery, state: FSMContext):
     """Просмотр заявки и меню управления"""
@@ -431,6 +499,153 @@ async def view_order(callback: CallbackQuery, state: FSMContext):
         reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
     )
     await callback.answer()
+
+
+@router.callback_query(F.data.startswith("view_master_order_"))
+async def view_master_order(callback: CallbackQuery, bot: Bot):
+    """Просмотр заявки мастером с возможностью создания отчета"""
+    order_id = int(callback.data.replace("view_master_order_", ""))
+    order = await db.get_order(order_id)
+    
+    if not order:
+        await callback.answer("Заявка не найдена!", show_alert=True)
+        return
+    
+    # Проверяем, что заявка принадлежит этому мастеру
+    if order.get('master_chat_id') != callback.message.chat.id:
+        await callback.answer("Это не ваша заявка!", show_alert=True)
+        return
+    
+    status_text = {
+        'new': 'Новая',
+        'accepted': 'Принята',
+        'completed': 'Завершена',
+        'cancelled': 'Отменена',
+        'refused': 'Отказ',
+        'long_repair': 'Длительный ремонт'
+    }.get(order['status'], order['status'])
+    
+    # Формируем текст заявки
+    full_text = order.get('full_text', '')
+    if full_text:
+        order_text = f"📋 Заявка #{order_id}\n\n{full_text}\n\n📊 Статус: {status_text}\n"
+    else:
+        order_text = (
+            f"📋 Заявка #{order_id}\n\n"
+            f"📍 Адрес: {order.get('address', '')}\n"
+            f"📅 Дата: {order.get('date', '')}\n"
+            f"🕐 Время: {order.get('time', '')}\n"
+            f"📞 Телефон: {order.get('phone', '')}\n"
+            f"🔧 Тип техники: {order.get('device_type', '')}\n"
+            f"❓ Проблема: {order.get('problem', '')}\n"
+            f"📊 Статус: {status_text}\n"
+        )
+    
+    # Меню для мастера
+    keyboard = []
+    
+    # Кнопка создания отчета (если заявка принята)
+    if order['status'] == 'accepted':
+        keyboard.append([
+            InlineKeyboardButton(
+                text="📝 Создать отчет",
+                callback_data=f"create_report_for_{order_id}"
+            )
+        ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="🔙 Назад к моим заявкам",
+            callback_data="back_to_my_orders"
+        )
+    ])
+    
+    await callback.message.edit_text(
+        order_text,
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("create_report_for_"))
+async def create_report_for_order(callback: CallbackQuery, state: FSMContext):
+    """Начало создания отчета для конкретной заявки"""
+    order_id = int(callback.data.replace("create_report_for_", ""))
+    
+    # Проверяем заявку
+    order = await db.get_order(order_id)
+    if not order:
+        await callback.answer("Заявка не найдена!", show_alert=True)
+        return
+    
+    await state.update_data(order_id=order_id)
+    
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="✅ Завершил", callback_data="report_completed")],
+        [InlineKeyboardButton(text="⏳ Длительный ремонт", callback_data="report_long")],
+        [InlineKeyboardButton(text="❌ Отмена", callback_data="report_cancel")],
+        [InlineKeyboardButton(text="🚫 Отказ", callback_data="report_refusal")]
+    ])
+    
+    await callback.message.edit_text(
+        f"Заявка #{order_id}\nВыберите тип отчета:",
+        reply_markup=keyboard
+    )
+    await state.set_state(ReportStates.waiting_report_type)
+    await callback.answer()
+
+
+@router.callback_query(F.data == "back_to_my_orders")
+async def back_to_my_orders(callback: CallbackQuery, bot: Bot):
+    """Возврат к списку заявок мастера"""
+    chat_id = callback.message.chat.id
+    orders = await db.get_master_orders(chat_id)
+    
+    if not orders:
+        await callback.message.edit_text(
+            "У вас пока нет принятых заявок.",
+            reply_markup=None
+        )
+        try:
+            await bot.send_message(
+                chat_id=chat_id,
+                text="Используйте меню:",
+                reply_markup=await get_master_menu()
+            )
+        except:
+            pass
+        return
+    
+    keyboard = []
+    for order in orders[:10]:
+        status_emoji = {
+            'new': '🆕',
+            'accepted': '✅',
+            'completed': '✔️',
+            'cancelled': '❌',
+            'refused': '🚫',
+            'long_repair': '⏳'
+        }.get(order['status'], '📋')
+        
+        display_text = ""
+        if order.get('address'):
+            display_text = order['address'][:30]
+        elif order.get('full_text'):
+            display_text = order['full_text'][:30]
+        else:
+            display_text = "Без описания"
+        
+        keyboard.append([
+            InlineKeyboardButton(
+                text=f"{status_emoji} Заявка #{order['id']} - {display_text}",
+                callback_data=f"view_master_order_{order['id']}"
+            )
+        ])
+    
+    await callback.message.edit_text(
+        f"📋 Мои заявки (показано {len(orders[:10])} из {len(orders)}):",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
 
 
 @router.callback_query(F.data.startswith("select_chats_for_order_"))
@@ -633,41 +848,41 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
     """Обработка принятия заявки мастером"""
     order_id = int(callback.data.replace("accept_order_", ""))
     
+    # Получаем имя мастера
+    master_name = callback.from_user.full_name or callback.from_user.username or "Неизвестный мастер"
+    master_username = callback.from_user.username or "не указан"
+    
     # Обновляем статус заявки
     await db.update_order_status(
         order_id=order_id,
         status="accepted",
         master_chat_id=callback.message.chat.id,
-        master_username=callback.from_user.username
+        master_username=master_username
     )
     
     # Уведомляем основную группу
     if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
-        order = await db.get_order(order_id)
-        if order:
-            # Получаем адрес из заявки или используем первые строки текста
-            full_text = order.get('full_text', '')
-            address = order.get('address', '')
-            if not address and full_text:
-                # Берем первые 50 символов текста как адрес
-                address = full_text[:50] + ('...' if len(full_text) > 50 else '')
-            elif not address:
-                address = 'Не указан'
-            
+        try:
             notification = (
-                f"✅ Заявка #{order_id} принята мастером\n"
-                f"👤 Мастер: @{callback.from_user.username or 'не указан'}\n"
-                f"📍 {address}"
+                f"✅ Заявка №{order_id} была принята мастером {master_name} (@{master_username})"
             )
-            try:
-                await bot.send_message(chat_id=MAIN_GROUP_ID, text=notification)
-            except Exception as e:
-                print(f"Ошибка отправки уведомления в основную группу: {e}")
+            await bot.send_message(chat_id=MAIN_GROUP_ID, text=notification)
+        except Exception as e:
+            print(f"Ошибка отправки уведомления в основную группу: {e}")
     
     await callback.message.edit_text(
         f"✅ Вы приняли заявку #{order_id}\n\n"
-        "Используйте /create_report для создания отчета."
+        "Используйте меню '📋 Мои заявки' для управления заявкой и создания отчета."
     )
+    # Отправляем меню мастера
+    try:
+        await bot.send_message(
+            chat_id=callback.from_user.id,
+            text="Используйте меню для работы с заявками:",
+            reply_markup=await get_master_menu()
+        )
+    except:
+        pass
     await callback.answer("Заявка принята!")
 
 
@@ -759,10 +974,15 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
         # Обновляем статус заявки
         await db.update_order_status(order_id, "completed")
         
+        # Получаем информацию о мастере
+        order = await db.get_order(order_id)
+        master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+        
         # Формируем текст отчета
         report_text = (
-            f"✅ Отчет по заявке #{order_id}\n\n"
+            f"📋 Отчет по заявке №{order_id}\n\n"
             f"Тип: Завершил\n"
+            f"👤 Мастер: @{master_name}\n"
             f"💰 Общая сумма: {data['total_amount']} руб.\n"
             f"💵 Себестоимость: {cost} руб.\n"
             f"📊 Прибыль: {data['total_amount'] - cost} руб."
@@ -832,10 +1052,15 @@ async def process_long_close_time(message: Message, state: FSMContext, bot: Bot)
     # Обновляем статус заявки
     await db.update_order_status(order_id, "long_repair")
     
+    # Получаем информацию о мастере
+    order = await db.get_order(order_id)
+    master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+    
     # Формируем текст отчета
     report_text = (
-        f"⏳ Отчет по заявке #{order_id}\n\n"
+        f"📋 Отчет по заявке №{order_id}\n\n"
         f"Тип: Длительный ремонт\n"
+        f"👤 Мастер: @{master_name}\n"
         f"💰 Согласованная сумма: {data['agreed_amount']} руб.\n"
         f"🔧 Что нужно сделать: {data['work_description']}\n"
         f"📅 Дата закрытия: {data['close_date']}\n"
@@ -843,7 +1068,7 @@ async def process_long_close_time(message: Message, state: FSMContext, bot: Bot)
     )
     
     # Отправляем в основную группу
-    if MAIN_GROUP_ID:
+    if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
         except Exception as e:
@@ -870,15 +1095,20 @@ async def process_cancel_reason(message: Message, state: FSMContext, bot: Bot):
     # Обновляем статус заявки
     await db.update_order_status(order_id, "cancelled")
     
+    # Получаем информацию о мастере
+    order = await db.get_order(order_id)
+    master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+    
     # Формируем текст отчета
     report_text = (
-        f"❌ Отчет по заявке #{order_id}\n\n"
+        f"📋 Отчет по заявке №{order_id}\n\n"
         f"Тип: Отмена\n"
+        f"👤 Мастер: @{master_name}\n"
         f"📝 Причина: {data['cancel_reason']}"
     )
     
     # Отправляем в основную группу
-    if MAIN_GROUP_ID:
+    if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
         except Exception as e:
@@ -905,15 +1135,20 @@ async def process_refusal_reason(message: Message, state: FSMContext, bot: Bot):
     # Обновляем статус заявки
     await db.update_order_status(order_id, "refused")
     
+    # Получаем информацию о мастере
+    order = await db.get_order(order_id)
+    master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+    
     # Формируем текст отчета
     report_text = (
-        f"🚫 Отчет по заявке #{order_id}\n\n"
+        f"📋 Отчет по заявке №{order_id}\n\n"
         f"Тип: Отказ\n"
+        f"👤 Мастер: @{master_name}\n"
         f"📝 Причина: {data['refusal_reason']}"
     )
     
     # Отправляем в основную группу
-    if MAIN_GROUP_ID:
+    if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
         except Exception as e:

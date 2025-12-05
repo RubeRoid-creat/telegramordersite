@@ -168,6 +168,27 @@ class Database:
                     rows = await cursor.fetchall()
                     return [dict(row) for row in rows]
 
+    async def get_master_orders(self, master_chat_id: int) -> List[Dict]:
+        """Получение заявок конкретного мастера"""
+        async with aiosqlite.connect(self.db_path) as db:
+            db.row_factory = aiosqlite.Row
+            async with db.execute(
+                "SELECT * FROM orders WHERE master_chat_id = ? ORDER BY id DESC",
+                (master_chat_id,)
+            ) as cursor:
+                rows = await cursor.fetchall()
+                return [dict(row) for row in rows]
+
+    async def is_master_chat(self, chat_id: int) -> bool:
+        """Проверка, является ли чат чатом мастера"""
+        async with aiosqlite.connect(self.db_path) as db:
+            async with db.execute(
+                "SELECT 1 FROM master_chats WHERE chat_id = ? AND is_active = 1",
+                (chat_id,)
+            ) as cursor:
+                row = await cursor.fetchone()
+                return row is not None
+
     async def update_order_status(
         self, order_id: int, status: str, master_chat_id: int = None, master_username: str = None
     ):
