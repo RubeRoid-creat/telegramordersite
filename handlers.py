@@ -33,16 +33,28 @@ async def debug_middleware(handler, event, data):
     
     # Продолжаем обработку и логируем результат
     try:
+        # Получаем информацию о том, какой обработчик будет вызван
+        handler_name = getattr(handler, '__name__', 'unknown')
+        print(f"DEBUG MIDDLEWARE: Вызывается обработчик: {handler_name}")
+        
         result = await handler(event, data)
+        
         # Проверяем, был ли обработан обработчик состояния
         if state:
             current_state_after = await state.get_state()
-            if current_state_after and "waiting_order_data" in str(current_state_after):
+            state_str_after = str(current_state_after) if current_state_after else None
+            
+            if current_state_after and "waiting_order_data" in state_str_after:
                 print(f"DEBUG MIDDLEWARE: ⚠️ Состояние waiting_order_data все еще активно после обработки!")
-        print(f"DEBUG MIDDLEWARE: Обработчик вернул результат для текста: {message.text}")
+                print(f"DEBUG MIDDLEWARE: Обработчик {handler_name} не обработал сообщение в состоянии waiting_order_data")
+                print(f"DEBUG MIDDLEWARE: Текст сообщения: {message.text}")
+            else:
+                print(f"DEBUG MIDDLEWARE: ✅ Состояние изменилось или очищено после обработки {handler_name}")
+        
+        print(f"DEBUG MIDDLEWARE: Обработчик {handler_name} вернул результат для текста: {message.text}")
         return result
     except Exception as e:
-        print(f"DEBUG MIDDLEWARE: Ошибка в обработчике для текста {message.text}: {e}")
+        print(f"DEBUG MIDDLEWARE: Ошибка в обработчике {handler_name} для текста {message.text}: {e}")
         import traceback
         traceback.print_exc()
         raise
@@ -210,6 +222,16 @@ async def process_order_data(message: Message, state: FSMContext):
     print(f"DEBUG: process_order_data вызван! Текст: {message.text}, chat_id: {message.chat.id}")
     current_state = await state.get_state()
     print(f"DEBUG: process_order_data - текущее состояние: {current_state}")
+    
+    # Дополнительная проверка состояния для надежности
+    if not current_state:
+        print(f"DEBUG: process_order_data - ВНИМАНИЕ! Состояние None, но StateFilter пропустил!")
+        return
+    
+    state_str = str(current_state)
+    if "waiting_order_data" not in state_str:
+        print(f"DEBUG: process_order_data - ВНИМАНИЕ! Состояние не waiting_order_data: {state_str}")
+        return
     
     # Игнорируем команды (кроме /cancel, который обрабатывается отдельно)
     if message.text and message.text.startswith('/'):
