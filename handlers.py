@@ -1082,12 +1082,12 @@ async def process_order_id(message: Message, state: FSMContext):
         await message.answer("Введите корректный номер заявки:")
 
 
-@router.message(ReportStates.waiting_completed_total)
+@router.message(StateFilter(ReportStates.waiting_completed_total))
 async def process_completed_total(message: Message, state: FSMContext):
     """Обработка общей суммы для завершенного ремонта"""
     # Игнорируем кнопки меню
     menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
-                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров"]
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
     if message.text in menu_buttons:
         await message.answer("Пожалуйста, введите число или используйте /cancel для отмены.")
         return
@@ -1101,12 +1101,12 @@ async def process_completed_total(message: Message, state: FSMContext):
         await message.answer("Введите корректное число:")
 
 
-@router.message(ReportStates.waiting_completed_cost)
+@router.message(StateFilter(ReportStates.waiting_completed_cost))
 async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
     """Обработка себестоимости и завершение отчета о завершении"""
     # Игнорируем кнопки меню
     menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
-                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров"]
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
     if message.text in menu_buttons:
         await message.answer("Пожалуйста, введите число или используйте /cancel для отмены.")
         return
@@ -1167,7 +1167,7 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
         await message.answer("Введите корректное число:")
 
 
-@router.message(ReportStates.waiting_long_agreed_amount)
+@router.message(StateFilter(ReportStates.waiting_long_agreed_amount))
 async def process_long_agreed_amount(message: Message, state: FSMContext):
     """Обработка согласованной суммы для длительного ремонта"""
     try:
@@ -1202,7 +1202,7 @@ async def process_long_close_date(message: Message, state: FSMContext):
     await message.answer("Введите время закрытия (например, 18:00):")
 
 
-@router.message(ReportStates.waiting_long_close_time)
+@router.message(StateFilter(ReportStates.waiting_long_close_time))
 async def process_long_close_time(message: Message, state: FSMContext, bot: Bot):
     """Обработка времени закрытия и завершение отчета о длительном ремонте"""
     await state.update_data(close_time=message.text)
@@ -1314,7 +1314,7 @@ async def process_cancel_reason(message: Message, state: FSMContext, bot: Bot):
     await state.clear()
 
 
-@router.message(ReportStates.waiting_refusal_reason)
+@router.message(StateFilter(ReportStates.waiting_refusal_reason))
 async def process_refusal_reason(message: Message, state: FSMContext, bot: Bot):
     """Обработка причины отказа"""
     await state.update_data(refusal_reason=message.text)
