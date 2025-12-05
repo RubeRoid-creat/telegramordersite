@@ -123,9 +123,9 @@ async def cmd_cancel(message: Message, state: FSMContext):
 # Используем более явный фильтр для гарантии срабатывания
 @router.message(
     StateFilter(OrderStates.waiting_order_data),
-    F.text  # Только текстовые сообщения
+    F.text.as_("text_content")  # Только текстовые сообщения, сохраняем в переменную
 )
-async def process_order_data(message: Message, state: FSMContext):
+async def process_order_data(message: Message, state: FSMContext, text_content: str):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
     # Дополнительная проверка состояния для отладки
     current_state = await state.get_state()
@@ -155,8 +155,8 @@ async def process_order_data(message: Message, state: FSMContext):
     
     # Сохраняем полный текст сообщения как заявку
     try:
-        print(f"DEBUG: Создаю заявку с текстом: {message.text}")
-        order_id = await db.create_order(full_text=message.text)
+        print(f"DEBUG: Создаю заявку с текстом: {text_content}")
+        order_id = await db.create_order(full_text=text_content)
         print(f"DEBUG: Заявка создана, ID: {order_id}")
     except Exception as e:
         print(f"Ошибка создания заявки: {e}")
