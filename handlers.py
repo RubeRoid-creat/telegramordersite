@@ -10,7 +10,18 @@ import os
 router = Router()
 db = Database()
 
-MAIN_GROUP_ID = int(os.getenv("MAIN_GROUP_ID", "0"))
+# Получаем ID основной группы
+_main_group_id = os.getenv("MAIN_GROUP_ID", "0")
+try:
+    MAIN_GROUP_ID = int(_main_group_id) if _main_group_id and _main_group_id != "0" else 0
+except (ValueError, TypeError):
+    MAIN_GROUP_ID = 0
+    print(f"⚠️ Предупреждение: MAIN_GROUP_ID не установлен или имеет неверное значение: {_main_group_id}")
+
+if MAIN_GROUP_ID:
+    print(f"✅ MAIN_GROUP_ID установлен: {MAIN_GROUP_ID}")
+else:
+    print("⚠️ MAIN_GROUP_ID не установлен. Уведомления в основную группу не будут отправляться.")
 
 
 async def is_main_group(message: Message) -> bool:
@@ -405,14 +416,18 @@ async def send_order_to_chats(callback: CallbackQuery, state: FSMContext, bot: B
             print(f"Ошибка отправки в чат {chat_id}: {e}")
     
     # Отправляем уведомление в основную группу
-    if MAIN_GROUP_ID and MAIN_GROUP_ID != 0 and sent_count > 0:
+    if MAIN_GROUP_ID and sent_count > 0:
         try:
             await bot.send_message(
                 chat_id=MAIN_GROUP_ID,
                 text=f"✅ Заявка #{order_id} отправлена в {sent_count} чат(ов)"
             )
+            print(f"✅ Уведомление о заявке №{order_id} отправлено в основную группу {MAIN_GROUP_ID}")
         except Exception as e:
-            print(f"Ошибка отправки в основную группу: {e}")
+            print(f"❌ Ошибка отправки уведомления в основную группу {MAIN_GROUP_ID}: {e}")
+            print(f"   Тип ошибки: {type(e).__name__}")
+            import traceback
+            traceback.print_exc()
     
     await callback.message.edit_text(f"✅ Заявка #{order_id} отправлена в {sent_count} чат(ов)!")
     # Отправляем сообщение с меню в личный чат пользователя
@@ -1146,14 +1161,18 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
         print(f"Ошибка добавления заявки в список мастера: {e}")
     
     # Уведомляем основную группу
-    if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
+    if MAIN_GROUP_ID:
         try:
             notification = (
                 f"✅ Заявка №{order_id} была принята мастером {master_name} (@{master_username})"
             )
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=notification)
+            print(f"✅ Уведомление о принятии заявки №{order_id} отправлено в основную группу {MAIN_GROUP_ID}")
         except Exception as e:
-            print(f"Ошибка отправки уведомления в основную группу: {e}")
+            print(f"❌ Ошибка отправки уведомления в основную группу {MAIN_GROUP_ID}: {e}")
+            print(f"   Тип ошибки: {type(e).__name__}")
+            import traceback
+            traceback.print_exc()
     
     await callback.message.edit_text(
         f"✅ Вы приняли заявку #{order_id}\n\n"
