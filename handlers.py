@@ -46,13 +46,21 @@ class ReportStates(StatesGroup):
 
 
 @router.message(Command("start"))
-async def cmd_start(message: Message):
+async def cmd_start(message: Message, state: FSMContext):
     """Обработчик команды /start"""
+    await state.clear()  # Сбрасываем состояние при старте
     await message.answer(
         "Добро пожаловать!\n\n"
         "Используйте меню внизу для навигации.",
         reply_markup=get_main_menu()
     )
+
+
+@router.message(Command("cancel"))
+async def cmd_cancel(message: Message, state: FSMContext):
+    """Отмена текущей операции"""
+    await state.clear()
+    await message.answer("Операция отменена.", reply_markup=get_main_menu())
 
 
 @router.message(Command("new_order"))
@@ -68,12 +76,24 @@ async def cmd_new_order(message: Message, state: FSMContext):
 @router.message(F.text == "➕ Создать новую заявку")
 async def menu_new_order(message: Message, state: FSMContext):
     """Обработчик кнопки меню - создать новую заявку"""
+    # Проверяем, не находимся ли мы уже в процессе создания заявки
+    current_state = await state.get_state()
+    if current_state == OrderStates.waiting_order_data:
+        # Если уже ждем данные, игнорируем повторное нажатие
+        return
     await cmd_new_order(message, state)
 
 
 @router.message(OrderStates.waiting_order_data)
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
+    # Игнорируем нажатия кнопок меню в состоянии ожидания данных
+    menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
+        return
+    
     if not message.text:
         await message.answer("Пожалуйста, отправьте текстовое сообщение.")
         return
