@@ -366,10 +366,15 @@ async def cmd_orders(message: Message):
 
 
 @router.message(F.text == "📋 Список заявок")
-async def menu_orders(message: Message):
+async def menu_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - список заявок"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
+    # Если пользователь в состоянии создания отчета, игнорируем кнопку
+    current_state = await state.get_state()
+    if current_state and current_state.startswith("ReportStates"):
         return
     
     # Если это мастер, перенаправляем на "Мои заявки"
@@ -383,10 +388,15 @@ async def menu_orders(message: Message):
 
 
 @router.message(F.text == "✔️ Завершенные заявки")
-async def menu_completed_orders(message: Message):
+async def menu_completed_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - завершенные заявки"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
+    # Если пользователь в состоянии создания отчета, игнорируем кнопку
+    current_state = await state.get_state()
+    if current_state and current_state.startswith("ReportStates"):
         return
     
     chat_id = message.chat.id
@@ -419,10 +429,15 @@ async def menu_completed_orders(message: Message):
 
 
 @router.message(F.text == "⏳ Заявки на длительном ремонте")
-async def menu_long_repair_orders(message: Message):
+async def menu_long_repair_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - заявки на длительном ремонте"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
+    # Если пользователь в состоянии создания отчета, игнорируем кнопку
+    current_state = await state.get_state()
+    if current_state and current_state.startswith("ReportStates"):
         return
     
     chat_id = message.chat.id
@@ -455,10 +470,15 @@ async def menu_long_repair_orders(message: Message):
 
 
 @router.message(F.text == "👥 Список мастеров")
-async def menu_masters(message: Message):
+async def menu_masters(message: Message, state: FSMContext):
     """Обработчик кнопки меню - список мастеров"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
+    # Если пользователь в состоянии создания отчета, игнорируем кнопку
+    current_state = await state.get_state()
+    if current_state and current_state.startswith("ReportStates"):
         return
     
     master_chats = await db.get_master_chats()
@@ -481,10 +501,15 @@ async def menu_masters(message: Message):
 
 
 @router.message(F.text == "📋 Мои заявки")
-async def menu_my_orders(message: Message):
+async def menu_my_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - мои заявки (для мастеров)"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
+    # Если пользователь в состоянии создания отчета, игнорируем кнопку
+    current_state = await state.get_state()
+    if current_state and current_state.startswith("ReportStates"):
         return
     
     chat_id = message.chat.id
