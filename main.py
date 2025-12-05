@@ -58,11 +58,9 @@ async def main():
     # Создаем aiohttp connector с кастомным SSL-контекстом
     connector = aiohttp.TCPConnector(ssl=ssl_context)
     
-    # Создаем aiohttp сессию
-    http_session = aiohttp.ClientSession(connector=connector)
-    
-    # Создаем сессию для aiogram с нашей HTTP-сессией
-    aiohttp_session = AiohttpSession(session=http_session)
+    # Создаем сессию для aiogram с кастомным connector
+    # AiohttpSession принимает **kwargs, которые передаются в aiohttp.ClientSession
+    aiohttp_session = AiohttpSession(connector=connector)
     
     # Создаем бота с кастомной сессией
     bot = Bot(token=BOT_TOKEN, session=aiohttp_session)
@@ -77,9 +75,10 @@ async def main():
         # Запускаем бота
         await dp.start_polling(bot)
     finally:
-        # Закрываем сессии при завершении
-        await http_session.close()
+        # Закрываем connector при завершении
         await connector.close()
+        # Закрываем сессию бота
+        await bot.session.close()
 
 
 if __name__ == "__main__":
