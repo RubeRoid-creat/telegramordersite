@@ -114,18 +114,10 @@ async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
     # Дополнительная проверка состояния для отладки
     current_state = await state.get_state()
-    expected_state = OrderStates.waiting_order_data
     print(f"DEBUG: process_order_data вызван!")
     print(f"DEBUG: текущее состояние: {current_state}")
-    print(f"DEBUG: ожидаемое состояние: {expected_state}")
-    print(f"DEBUG: состояния совпадают: {current_state == expected_state}")
     print(f"DEBUG: текст: {message.text}")
     print(f"DEBUG: chat_id: {message.chat.id}")
-    
-    # Если состояние не совпадает, выходим
-    if current_state != expected_state:
-        print(f"DEBUG: ВНИМАНИЕ! Состояние не совпадает! Пропускаем обработку.")
-        return
     
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
@@ -198,6 +190,17 @@ async def process_order_data(message: Message, state: FSMContext):
     )
 
 
+@router.message(Command("cancel"))
+async def cmd_cancel(message: Message, state: FSMContext):
+    """Отмена текущей операции"""
+    current_state = await state.get_state()
+    if current_state:
+        await state.clear()
+        await message.answer("Операция отменена.", reply_markup=get_main_menu())
+    else:
+        await message.answer("Нет активной операции для отмены.", reply_markup=get_main_menu())
+
+
 @router.message(Command("new_order"))
 async def cmd_new_order(message: Message, state: FSMContext):
     """Начало создания новой заявки"""
@@ -215,9 +218,9 @@ async def cmd_new_order(message: Message, state: FSMContext):
     current_state = await state.get_state()
     print(f"DEBUG: cmd_new_order - состояние установлено: {current_state}")
     print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
-    print(f"DEBUG: Сравнение: {current_state == OrderStates.waiting_order_data}")
     await message.answer(
-        "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):",
+        "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):\n\n"
+        "Используйте /cancel для отмены.",
         reply_markup=get_main_menu()
     )
 
