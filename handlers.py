@@ -123,12 +123,20 @@ async def cmd_cancel(message: Message, state: FSMContext):
 @router.message(StateFilter(OrderStates.waiting_order_data))
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
+    # Дополнительная проверка состояния для отладки
     current_state = await state.get_state()
+    expected_state = OrderStates.waiting_order_data
     print(f"DEBUG: process_order_data вызван!")
-    print(f"DEBUG: состояние: {current_state}")
+    print(f"DEBUG: текущее состояние: {current_state}")
+    print(f"DEBUG: ожидаемое состояние: {expected_state}")
+    print(f"DEBUG: состояния совпадают: {current_state == expected_state}")
     print(f"DEBUG: текст: {message.text}")
     print(f"DEBUG: chat_id: {message.chat.id}")
-    print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
+    
+    # Если состояние не совпадает, выходим
+    if current_state != expected_state:
+        print(f"DEBUG: ВНИМАНИЕ! Состояние не совпадает! Пропускаем обработку.")
+        return
     
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
