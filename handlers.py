@@ -13,6 +13,18 @@ db = Database()
 MAIN_GROUP_ID = int(os.getenv("MAIN_GROUP_ID", "0"))
 
 
+async def is_main_group(message: Message) -> bool:
+    """Проверка, является ли чат основной группой"""
+    return message.chat.id == MAIN_GROUP_ID
+
+
+async def is_master_chat(message: Message) -> bool:
+    """Проверка, является ли чат чатом мастера"""
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return False
+    return await db.is_master_chat(message.chat.id)
+
+
 def get_main_menu() -> ReplyKeyboardMarkup:
     """Создание главного меню"""
     keyboard = [
@@ -86,6 +98,10 @@ async def cmd_new_order(message: Message, state: FSMContext):
 @router.message(F.text == "➕ Создать новую заявку")
 async def menu_new_order(message: Message, state: FSMContext):
     """Обработчик кнопки меню - создать новую заявку"""
+    # Игнорируем команды из основной группы
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
     # Проверяем, не находимся ли мы уже в процессе создания заявки
     current_state = await state.get_state()
     if current_state == OrderStates.waiting_order_data:
@@ -328,6 +344,9 @@ async def cmd_orders(message: Message):
 @router.message(F.text == "📋 Список заявок")
 async def menu_orders(message: Message):
     """Обработчик кнопки меню - список заявок"""
+    # Игнорируем команды из основной группы
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
     await cmd_orders(message)
 
 
@@ -347,6 +366,10 @@ async def menu_completed_orders(message: Message):
 @router.message(F.text == "⏳ Заявки на длительном ремонте")
 async def menu_long_repair_orders(message: Message):
     """Обработчик кнопки меню - заявки на длительном ремонте"""
+    # Игнорируем команды из основной группы
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
     orders = await db.get_all_orders(status="long_repair")
     
     if not orders:
@@ -360,6 +383,10 @@ async def menu_long_repair_orders(message: Message):
 @router.message(F.text == "👥 Список мастеров")
 async def menu_masters(message: Message):
     """Обработчик кнопки меню - список мастеров"""
+    # Игнорируем команды из основной группы
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
     master_chats = await db.get_master_chats()
     
     if not master_chats:
@@ -382,6 +409,10 @@ async def menu_masters(message: Message):
 @router.message(F.text == "📋 Мои заявки")
 async def menu_my_orders(message: Message):
     """Обработчик кнопки меню - мои заявки (для мастеров)"""
+    # Игнорируем команды из основной группы
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
     chat_id = message.chat.id
     
     # Проверяем, является ли чат чатом мастера
