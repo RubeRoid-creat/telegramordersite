@@ -26,8 +26,14 @@ async def debug_middleware(handler, event, data):
     else:
         print(f"DEBUG MIDDLEWARE: Получено сообщение - текст: {message.text}, состояние: None, chat_id: {message.chat.id}")
     
-    # Продолжаем обработку
-    return await handler(event, data)
+    # Продолжаем обработку и логируем результат
+    try:
+        result = await handler(event, data)
+        print(f"DEBUG MIDDLEWARE: Обработчик вернул результат для текста: {message.text}")
+        return result
+    except Exception as e:
+        print(f"DEBUG MIDDLEWARE: Ошибка в обработчике для текста {message.text}: {e}")
+        raise
 
 # Получаем ID основной группы
 _main_group_id = os.getenv("MAIN_GROUP_ID", "0")
@@ -944,54 +950,42 @@ async def process_order_data(message: Message, state: FSMContext):
     print(f"DEBUG: process_order_data - current_state={current_state}, type={type(current_state)}")
     print(f"DEBUG: process_order_data - expected_state={expected_state}, type={type(expected_state)}")
     
-    # Получаем ключи состояний для сравнения
     # В aiogram состояние сохраняется как строка "GroupName:state_name"
+    # Получаем ключ ожидаемого состояния из объекта State
+    expected_state_key = f"{expected_state.group}:{expected_state.state}"
+    
+    # Получаем ключ текущего состояния
     if current_state:
-        # Если current_state - это строка, используем её напрямую
         if isinstance(current_state, str):
+            # Если это строка, используем её напрямую
             current_state_key = current_state
         else:
-            # Если это объект State, получаем его ключ через атрибуты
+            # Если это объект State, получаем его ключ
             try:
                 current_state_key = f"{current_state.group}:{current_state.state}"
             except AttributeError:
-                # Если нет атрибутов, используем строковое представление
-                current_state_key = str(current_state)
+                # Если нет атрибутов, извлекаем из строкового представления
+                state_str = str(current_state)
+                if "State '" in state_str and "'>" in state_str:
+                    current_state_key = state_str.split("State '")[1].split("'>")[0]
+                else:
+                    current_state_key = str(current_state)
     else:
         current_state_key = None
     
-    # Получаем ключ ожидаемого состояния
-    try:
-        expected_state_key = f"{expected_state.group}:{expected_state.state}"
-    except AttributeError:
-        expected_state_key = str(expected_state)
+    # Сравниваем ключи состояний
+    state_matches = current_state_key == expected_state_key
     
-    # Проверяем, совпадает ли состояние
-    # Сравниваем и как объекты, и как ключи
-    # В aiogram состояние может быть строкой "GroupName:state_name" или объектом State
-    state_matches = False
-    
-    # Сначала проверяем прямое сравнение объектов
-    if current_state == expected_state:
+    # Дополнительная проверка: прямое сравнение объектов (на случай если они совпадают)
+    if not state_matches and current_state == expected_state:
         state_matches = True
-    # Если не совпадают как объекты, проверяем ключи
-    elif current_state_key and expected_state_key:
-        # Нормализуем ключи для сравнения (убираем возможные различия в форматировании)
-        current_key_normalized = current_state_key.replace(" ", "").lower()
-        expected_key_normalized = expected_state_key.replace(" ", "").lower()
-        state_matches = current_key_normalized == expected_key_normalized
     
-    # Дополнительная проверка: если current_state - строка, сравниваем напрямую
-    if not state_matches and isinstance(current_state, str):
-        # current_state может быть "OrderStates:waiting_order_data"
-        # expected_state_key может быть "OrderStates:waiting_order_data"
-        if current_state == expected_state_key:
-            state_matches = True
+    print(f"DEBUG: process_order_data - current_state_key={current_state_key}")
+    print(f"DEBUG: process_order_data - expected_state_key={expected_state_key}")
+    print(f"DEBUG: process_order_data - state_matches={state_matches}")
     
     if not state_matches:
         print(f"DEBUG: process_order_data - состояние не совпадает, пропускаем")
-        print(f"DEBUG: current_state={current_state}, expected_state={expected_state}")
-        print(f"DEBUG: current_state_key={current_state_key}, expected_state_key={expected_state_key}")
         return  # Не наше состояние, пропускаем обработку
     
     print(f"DEBUG: process_order_data вызван!")
