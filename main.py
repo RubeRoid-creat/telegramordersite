@@ -5,7 +5,8 @@ import ssl
 import aiohttp
 from aiogram import Bot, Dispatcher
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.session.aiohttp import AiohttpSession, USER_AGENT, SERVER_SOFTWARE
+from aiogram import __version__
 from dotenv import load_dotenv
 from database import Database
 from handlers import router
@@ -45,6 +46,40 @@ def create_ssl_context():
     return ssl_context
 
 
+class CustomAiohttpSession(AiohttpSession):
+    """Кастомная сессия AiohttpSession с поддержкой кастомного SSL-контекста"""
+    
+    def __init__(self, ssl_context=None, **kwargs):
+        self._custom_ssl_context = ssl_context
+        super().__init__(**kwargs)
+    
+    async def create_session(self) -> aiohttp.ClientSession:
+        """Создание сессии с кастомным SSL-контекстом"""
+        # Проверяем, нужно ли пересоздать сессию (как в оригинальном методе)
+        if hasattr(self, '_should_reset_connector') and self._should_reset_connector:
+            await self.close()
+        
+        # Если сессии нет или она закрыта, создаем новую с кастомным SSL
+        if self._session is None or self._session.closed:
+            if self._custom_ssl_context:
+                # Создаем connector с кастомным SSL-контекстом
+                connector = aiohttp.TCPConnector(ssl=self._custom_ssl_context)
+                # Создаем сессию с кастомным connector
+                self._session = aiohttp.ClientSession(
+                    connector=connector,
+                    headers={
+                        USER_AGENT: f"{SERVER_SOFTWARE} aiogram/{__version__}",
+                    },
+                )
+                if hasattr(self, '_should_reset_connector'):
+                    self._should_reset_connector = False
+            else:
+                # Если SSL-контекст не указан, используем стандартный метод
+                return await super().create_session()
+        
+        return self._session
+
+
 async def main():
     """Основная функция запуска бота"""
     # Инициализируем базу данных
@@ -55,12 +90,8 @@ async def main():
     # Создаем SSL-контекст для обхода проблемы с сертификатами
     ssl_context = create_ssl_context()
     
-    # Создаем aiohttp connector с кастомным SSL-контекстом
-    connector = aiohttp.TCPConnector(ssl=ssl_context)
-    
-    # Создаем сессию для aiogram с кастомным connector
-    # AiohttpSession принимает **kwargs, которые передаются в aiohttp.ClientSession
-    aiohttp_session = AiohttpSession(connector=connector)
+    # Создаем кастомную сессию для aiogram с SSL-контекстом
+    aiohttp_session = CustomAiohttpSession(ssl_context=ssl_context)
     
     # Создаем бота с кастомной сессией
     bot = Bot(token=BOT_TOKEN, session=aiohttp_session)
@@ -75,10 +106,9 @@ async def main():
         # Запускаем бота
         await dp.start_polling(bot)
     finally:
-        # Закрываем connector при завершении
-        await connector.close()
         # Закрываем сессию бота
-        await bot.session.close()
+        if bot.session:
+            await bot.session.close()
 
 
 if __name__ == "__main__":
