@@ -952,7 +952,23 @@ async def process_order_data(message: Message, state: FSMContext):
     
     # В aiogram состояние сохраняется как строка "GroupName:state_name"
     # Получаем ключ ожидаемого состояния из объекта State
-    expected_state_key = f"{expected_state.group}:{expected_state.state}"
+    # Используем правильный способ получения ключа
+    try:
+        # Пробуем получить ключ через атрибуты group и state
+        expected_state_key = f"{expected_state.group}:{expected_state.state}"
+    except (AttributeError, TypeError):
+        # Если нет атрибутов, используем метод resolve() или строковое представление
+        try:
+            # Пробуем использовать resolve() если доступен
+            resolved = expected_state.resolve()
+            expected_state_key = resolved if isinstance(resolved, str) else str(resolved)
+        except (AttributeError, TypeError):
+            # В крайнем случае используем строковое представление и извлекаем ключ
+            state_str = str(expected_state)
+            if "State '" in state_str and "'>" in state_str:
+                expected_state_key = state_str.split("State '")[1].split("'>")[0]
+            else:
+                expected_state_key = state_str
     
     # Получаем ключ текущего состояния
     if current_state:
@@ -1580,6 +1596,45 @@ async def cmd_add_master(message: Message, bot: Bot):
     await db.add_master_chat(chat_id, chat_title)
     await message.answer(
         f"✅ Чат '{chat_title}' добавлен как чат мастера (ID: {chat_id})",
+        reply_markup=get_main_menu()
+    )
+
+
+# Универсальный обработчик для отладки - должен быть ПОСЛЕДНИМ
+# Ловит все текстовые сообщения, которые не были обработаны другими обработчиками
+@router.message(F.text)
+async def debug_unhandled_text(message: Message, state: FSMContext):
+    """Обработчик для отладки - ловит все необработанные текстовые сообщения"""
+    current_state = await state.get_state()
+    print(f"DEBUG: debug_unhandled_text вызван!")
+    print(f"DEBUG: Текст: {message.text}")
+    print(f"DEBUG: Текущее состояние: {current_state}")
+    print(f"DEBUG: Chat ID: {message.chat.id}")
+    
+    # Если состояние waiting_order_data, но основной обработчик не сработал
+    if current_state:
+        current_state_str = str(current_state)
+        # Проверяем, содержит ли состояние ключ "waiting_order_data"
+        if "waiting_order_data" in current_state_str:
+            print(f"DEBUG: ВНИМАНИЕ! Состояние содержит waiting_order_data, но process_order_data не сработал!")
+            print(f"DEBUG: Пытаемся обработать вручную...")
+            # Вызываем обработку вручную
+            # Но не вызываем напрямую, чтобы избежать рекурсии
+            # Вместо этого просто создаем заявку
+            try:
+                order_id = await db.create_order(full_text=message.text)
+                print(f"DEBUG: Заявка создана через debug_unhandled_text, ID: {order_id}")
+                await message.answer(f"✅ Заявка #{order_id} создана!")
+                await state.clear()
+            except Exception as e:
+                print(f"DEBUG: Ошибка создания заявки: {e}")
+                import traceback
+                traceback.print_exc()
+            return
+    
+    # Для всех остальных случаев просто показываем меню
+    await message.answer(
+        "Не понял команду. Используйте меню или команды бота.",
         reply_markup=get_main_menu()
     )
 
