@@ -121,10 +121,6 @@ async def cmd_cancel(message: Message, state: FSMContext):
 @router.message(Command("new_order"))
 async def cmd_new_order(message: Message, state: FSMContext):
     """Начало создания новой заявки"""
-    # Игнорируем команды из основной группы
-    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
     # Мастера не могут создавать заявки
     chat_id = message.chat.id
     is_master = await db.is_master_chat(chat_id)
