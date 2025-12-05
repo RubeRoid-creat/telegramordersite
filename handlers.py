@@ -42,8 +42,10 @@ async def debug_middleware(handler, event, data):
         if state:
             current_state = await state.get_state()
             if current_state and "waiting_order_data" in str(current_state):
+                print(f"DEBUG MIDDLEWARE: 🔍 Состояние waiting_order_data активно, вызывается обработчик: {handler_name}")
                 if handler_name != "process_order_data" and handler_name != "call":
                     print(f"DEBUG MIDDLEWARE: ⚠️ ВНИМАНИЕ! Состояние waiting_order_data, но вызывается {handler_name} вместо process_order_data!")
+                    print(f"DEBUG MIDDLEWARE: Это означает, что обработчик состояния не перехватил сообщение!")
         
         result = await handler(event, data)
         
@@ -221,11 +223,14 @@ async def process_order_data(message: Message, state: FSMContext):
             )
         return
     
-    # Игнорируем нажатия кнопок меню
+    # Обрабатываем нажатия кнопок меню - напоминаем пользователю отправить текст заявки
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
                     "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
     if message.text in menu_buttons:
-        await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
+        print(f"DEBUG: process_order_data - перехвачено нажатие кнопки меню: {message.text}")
+        await message.answer(
+            "Вы уже в процессе создания заявки. Пожалуйста, отправьте текст заявки или используйте /cancel для отмены."
+        )
         return
     
     if not message.text or not message.text.strip():
