@@ -2,7 +2,6 @@
 from aiogram import Router, F, Bot
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.filters import Command, StateFilter
-from aiogram.filters.state import StateFilter as SF
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from database import Database
@@ -203,6 +202,120 @@ async def process_order_data(message: Message, state: FSMContext):
         "Выберите чаты для отправки:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
     )
+
+
+# Обработчики состояний отчетов - регистрируем ПЕРЕД обработчиками кнопок меню
+@router.message(StateFilter(ReportStates.waiting_order_id))
+async def process_order_id(message: Message, state: FSMContext):
+    """Обработка номера заявки"""
+    try:
+        order_id = int(message.text)
+        order = await db.get_order(order_id)
+        if not order:
+            await message.answer("Заявка не найдена. Введите корректный номер:")
+            return
+        
+        await state.update_data(order_id=order_id)
+        
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="✅ Завершил", callback_data="report_completed")],
+            [InlineKeyboardButton(text="⏳ Длительный ремонт", callback_data="report_long")],
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="report_cancel")],
+            [InlineKeyboardButton(text="🚫 Отказ", callback_data="report_refusal")]
+        ])
+        
+        await message.answer(
+            f"Заявка #{order_id} найдена.\nВыберите тип отчета:",
+            reply_markup=keyboard
+        )
+        await state.set_state(ReportStates.waiting_report_type)
+    except ValueError:
+        await message.answer("Введите корректный номер заявки:")
+
+
+@router.message(StateFilter(ReportStates.waiting_completed_total))
+async def process_completed_total(message: Message, state: FSMContext):
+    """Обработка общей суммы для завершенного ремонта"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите число или используйте /cancel для отмены.")
+        return
+    
+    try:
+        total = float(message.text)
+        await state.update_data(total_amount=total)
+        await state.set_state(ReportStates.waiting_completed_cost)
+        await message.answer("Введите себестоимость:")
+    except ValueError:
+        await message.answer("Введите корректное число:")
+
+
+@router.message(StateFilter(ReportStates.waiting_completed_cost))
+async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
+    """Обработка себестоимости и завершение отчета о завершении"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите число или используйте /cancel для отмены.")
+        return
+    
+    try:
+        cost = float(message.text)
+        data = await state.get_data()
+        order_id = data['order_id']
+        
+        # Создаем отчет
+        await db.create_report(
+            order_id=order_id,
+            report_type="completed",
+            total_amount=data['total_amount'],
+            cost_price=cost
+        )
+        
+        # Обновляем статус заявки
+        await db.update_order_status(order_id, "completed")
+        
+        # Получаем информацию о мастере
+        order = await db.get_order(order_id)
+        master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+        
+        # Формируем текст отчета
+        report_text = (
+            f"📋 Отчет по заявке №{order_id}\n\n"
+            f"Тип: Завершил\n"
+            f"👤 Мастер: @{master_name}\n"
+            f"💰 Общая сумма: {data['total_amount']} руб.\n"
+            f"💵 Себестоимость: {cost} руб.\n"
+            f"📊 Прибыль: {data['total_amount'] - cost} руб."
+        )
+        
+        # Отправляем в основную группу
+        if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
+            try:
+                await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
+            except Exception as e:
+                print(f"Ошибка отправки отчета: {e}")
+        
+        # Определяем, какое меню показывать
+        chat_id = message.chat.id
+        is_master = await db.is_master_chat(chat_id)
+        
+        if is_master:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=await get_master_menu()
+            )
+        else:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=get_main_menu()
+            )
+        await state.clear()
+    except ValueError:
+        await message.answer("Введите корректное число:")
 
 
 @router.callback_query(F.data.startswith("select_chat_"))
