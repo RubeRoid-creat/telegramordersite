@@ -127,11 +127,15 @@ async def process_order_data(message: Message, state: FSMContext):
     current_state = await state.get_state()
     print(f"DEBUG: process_order_data вызван!")
     print(f"DEBUG: текущее состояние: {current_state}")
+    print(f"DEBUG: ожидаемое состояние: {OrderStates.waiting_order_data}")
+    print(f"DEBUG: состояния совпадают: {current_state == OrderStates.waiting_order_data}")
+    print(f"DEBUG: состояния совпадают (строка): {str(current_state) == str(OrderStates.waiting_order_data)}")
     print(f"DEBUG: текст: {message.text}")
     print(f"DEBUG: chat_id: {message.chat.id}")
     
     # Игнорируем команды (сообщения, начинающиеся с /)
     if message.text and message.text.startswith('/'):
+        print(f"DEBUG: Игнорируем команду: {message.text}")
         await message.answer(
             "Пожалуйста, отправьте текст заявки, а не команду.\n\n"
             "Используйте /cancel для отмены создания заявки."
@@ -222,10 +226,16 @@ async def cmd_new_order(message: Message, state: FSMContext):
         )
         return
     
+    # Устанавливаем состояние
     await state.set_state(OrderStates.waiting_order_data)
+    
+    # Проверяем, что состояние установлено
     current_state = await state.get_state()
     print(f"DEBUG: cmd_new_order - состояние установлено: {current_state}")
     print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
+    print(f"DEBUG: Состояния совпадают: {current_state == OrderStates.waiting_order_data}")
+    print(f"DEBUG: Состояния совпадают (строка): {str(current_state) == str(OrderStates.waiting_order_data)}")
+    
     await message.answer(
         "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):\n\n"
         "Используйте /cancel для отмены.",
@@ -1521,3 +1531,28 @@ async def cmd_add_master(message: Message, bot: Bot):
         f"✅ Чат '{chat_title}' добавлен как чат мастера (ID: {chat_id})",
         reply_markup=get_main_menu()
     )
+
+
+# Резервный обработчик для состояния waiting_order_data
+# Срабатывает только если основной обработчик не сработал
+# Это fallback на случай проблем с StateFilter
+@router.message(
+    F.text,
+    ~F.text.startswith('/'),  # Не команды
+    ~F.text.in_(["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                 "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"])
+)
+async def fallback_order_data(message: Message, state: FSMContext):
+    """Резервный обработчик для создания заявки - срабатывает если основной не сработал"""
+    current_state = await state.get_state()
+    current_state_str = str(current_state) if current_state else None
+    expected_state_str = str(OrderStates.waiting_order_data)
+    
+    # Проверяем состояние через строковое сравнение
+    if current_state_str == expected_state_str:
+        print(f"DEBUG: fallback_order_data вызван для состояния waiting_order_data!")
+        print(f"DEBUG: Текст: {message.text}")
+        print(f"DEBUG: Это означает, что основной обработчик не сработал!")
+        # Вызываем обработку вручную
+        await process_order_data(message, state)
+        return
