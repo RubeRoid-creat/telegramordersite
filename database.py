@@ -30,11 +30,62 @@ class Database:
                 )
             """)
             
-            # Добавляем поле full_text если его нет (для существующих БД)
+            # Миграция для существующих БД
             try:
+                # Добавляем поле full_text если его нет
                 await db.execute("ALTER TABLE orders ADD COLUMN full_text TEXT")
             except:
                 pass  # Поле уже существует
+            
+            # Изменяем структуру существующей таблицы, если нужно
+            # SQLite не поддерживает ALTER COLUMN, поэтому нужно пересоздать таблицу
+            try:
+                # Проверяем, есть ли ограничение NOT NULL на address
+                cursor = await db.execute("PRAGMA table_info(orders)")
+                columns = await cursor.fetchall()
+                
+                # Если таблица существует и address имеет NOT NULL, нужно пересоздать
+                address_not_null = any(col[1] == 'address' and col[3] == 1 for col in columns)
+                
+                if address_not_null:
+                    # Создаем временную таблицу с новой структурой
+                    await db.execute("""
+                        CREATE TABLE IF NOT EXISTS orders_new (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            full_text TEXT NOT NULL,
+                            address TEXT,
+                            date TEXT,
+                            time TEXT,
+                            phone TEXT,
+                            device_type TEXT,
+                            problem TEXT,
+                            status TEXT DEFAULT 'new',
+                            created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                            master_chat_id INTEGER,
+                            master_username TEXT
+                        )
+                    """)
+                    
+                    # Копируем данные из старой таблицы
+                    await db.execute("""
+                        INSERT INTO orders_new (id, full_text, address, date, time, phone, device_type, problem, status, created_at, master_chat_id, master_username)
+                        SELECT id, 
+                               COALESCE(full_text, ''),
+                               address, date, time, phone, device_type, problem, 
+                               COALESCE(status, 'new'),
+                               COALESCE(created_at, CURRENT_TIMESTAMP),
+                               master_chat_id, master_username
+                        FROM orders
+                    """)
+                    
+                    # Удаляем старую таблицу и переименовываем новую
+                    await db.execute("DROP TABLE orders")
+                    await db.execute("ALTER TABLE orders_new RENAME TO orders")
+                    await db.commit()
+            except Exception as e:
+                print(f"Ошибка миграции БД: {e}")
+                # Если миграция не удалась, просто продолжаем
+                pass
 
             # Таблица чатов (мастеров)
             await db.execute("""
