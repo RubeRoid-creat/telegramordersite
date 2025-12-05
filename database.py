@@ -121,12 +121,25 @@ class Database:
     async def create_order(self, full_text: str) -> int:
         """Создание новой заявки из полного текста сообщения"""
         async with aiosqlite.connect(self.db_path) as db:
-            cursor = await db.execute("""
-                INSERT INTO orders (full_text)
-                VALUES (?)
-            """, (full_text,))
-            await db.commit()
-            return cursor.lastrowid
+            # Пытаемся вставить только full_text
+            try:
+                cursor = await db.execute("""
+                    INSERT INTO orders (full_text)
+                    VALUES (?)
+                """, (full_text,))
+                await db.commit()
+                return cursor.lastrowid
+            except Exception as e:
+                # Если ошибка из-за NOT NULL, заполняем все поля
+                if "NOT NULL" in str(e):
+                    cursor = await db.execute("""
+                        INSERT INTO orders (full_text, address, date, time, phone, device_type, problem)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, (full_text, '', '', '', '', '', ''))
+                    await db.commit()
+                    return cursor.lastrowid
+                else:
+                    raise
 
     async def get_order(self, order_id: int) -> Optional[Dict]:
         """Получение заявки по ID"""
