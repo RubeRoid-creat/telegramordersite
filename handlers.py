@@ -146,10 +146,6 @@ async def cmd_new_order(message: Message, state: FSMContext):
 )
 async def menu_new_order(message: Message, state: FSMContext):
     """Обработчик кнопки меню - создать новую заявку"""
-    # Игнорируем команды из основной группы
-    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
     # Мастера не могут создавать заявки
     chat_id = message.chat.id
     is_master = await db.is_master_chat(chat_id)
@@ -779,10 +775,6 @@ async def cmd_orders(message: Message):
 )
 async def menu_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - список заявок"""
-    # Игнорируем команды из основной группы
-    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
     # Если это мастер, перенаправляем на "Мои заявки"
     chat_id = message.chat.id
     is_master = await db.is_master_chat(chat_id)
@@ -809,10 +801,6 @@ async def menu_orders(message: Message, state: FSMContext):
 )
 async def menu_completed_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - завершенные заявки"""
-    # Игнорируем команды из основной группы
-    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
     chat_id = message.chat.id
     is_master = await db.is_master_chat(chat_id)
     
@@ -858,10 +846,6 @@ async def menu_completed_orders(message: Message, state: FSMContext):
 )
 async def menu_long_repair_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - заявки на длительном ремонте"""
-    # Игнорируем команды из основной группы
-    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
     chat_id = message.chat.id
     is_master = await db.is_master_chat(chat_id)
     
@@ -907,10 +891,6 @@ async def menu_long_repair_orders(message: Message, state: FSMContext):
 )
 async def menu_masters(message: Message, state: FSMContext):
     """Обработчик кнопки меню - список мастеров"""
-    # Игнорируем команды из основной группы
-    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
     master_chats = await db.get_master_chats()
     
     if not master_chats:
@@ -946,10 +926,6 @@ async def menu_masters(message: Message, state: FSMContext):
 )
 async def menu_my_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - мои заявки (для мастеров)"""
-    # Игнорируем команды из основной группы
-    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
     chat_id = message.chat.id
     
     # Проверяем, является ли чат чатом мастера
