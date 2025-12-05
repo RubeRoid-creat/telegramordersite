@@ -1197,8 +1197,8 @@ async def view_master_order(callback: CallbackQuery, bot: Bot):
     # Меню для мастера
     keyboard = []
     
-    # Кнопка создания отчета (если заявка принята)
-    if order['status'] == 'accepted':
+    # Кнопка создания отчета (если заявка принята или на длительном ремонте)
+    if order['status'] in ['accepted', 'long_repair']:
         keyboard.append([
             InlineKeyboardButton(
                 text="📝 Создать отчет",
