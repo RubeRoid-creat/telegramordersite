@@ -92,11 +92,23 @@ class ReportStates(StatesGroup):
 async def cmd_start(message: Message, state: FSMContext):
     """Обработчик команды /start"""
     await state.clear()  # Сбрасываем состояние при старте
-    await message.answer(
-        "Добро пожаловать!\n\n"
-        "Используйте меню внизу для навигации.",
-        reply_markup=get_main_menu()
-    )
+    
+    # Определяем, какое меню показывать
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    
+    if is_master:
+        await message.answer(
+            "Добро пожаловать!\n\n"
+            "Используйте меню внизу для навигации.",
+            reply_markup=await get_master_menu()
+        )
+    else:
+        await message.answer(
+            "Добро пожаловать!\n\n"
+            "Используйте меню внизу для навигации.",
+            reply_markup=get_main_menu()
+        )
 
 
 @router.message(Command("cancel"))
