@@ -495,7 +495,7 @@ async def menu_orders(message: Message, state: FSMContext):
     chat_id = message.chat.id
     is_master = await db.is_master_chat(chat_id)
     if is_master:
-        await menu_my_orders(message)
+        await menu_my_orders(message, state)
         return
     
     await cmd_orders(message)
