@@ -385,14 +385,37 @@ async def menu_orders(message: Message):
 @router.message(F.text == "✔️ Завершенные заявки")
 async def menu_completed_orders(message: Message):
     """Обработчик кнопки меню - завершенные заявки"""
-    orders = await db.get_all_orders(status="completed")
-    
-    if not orders:
-        await message.answer("Нет завершенных заявок.", reply_markup=get_main_menu())
+    # Игнорируем команды из основной группы
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
         return
     
-    text, keyboard = format_orders_list(orders, "✔️ Завершенные заявки")
-    await message.answer(text, reply_markup=keyboard)
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    
+    if is_master:
+        # Для мастера показываем только его завершенные заявки
+        all_master_orders = await db.get_master_orders(chat_id)
+        orders = [o for o in all_master_orders if o.get('status') == 'completed']
+        
+        if not orders:
+            await message.answer(
+                "У вас нет завершенных заявок.",
+                reply_markup=await get_master_menu()
+            )
+            return
+        
+        text, keyboard = format_orders_list(orders, "✔️ Завершенные заявки")
+        await message.answer(text, reply_markup=keyboard)
+    else:
+        # Для обычных пользователей показываем все завершенные заявки
+        orders = await db.get_all_orders(status="completed")
+        
+        if not orders:
+            await message.answer("Нет завершенных заявок.", reply_markup=get_main_menu())
+            return
+        
+        text, keyboard = format_orders_list(orders, "✔️ Завершенные заявки")
+        await message.answer(text, reply_markup=keyboard)
 
 
 @router.message(F.text == "⏳ Заявки на длительном ремонте")
