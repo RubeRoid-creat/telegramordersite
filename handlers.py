@@ -134,7 +134,7 @@ async def process_order_data(message: Message, state: FSMContext, text_content: 
     print(f"DEBUG: текущее состояние: {current_state}")
     print(f"DEBUG: ожидаемое состояние: {expected_state}")
     print(f"DEBUG: состояния совпадают: {current_state == expected_state}")
-    print(f"DEBUG: текст: {message.text}")
+    print(f"DEBUG: текст: {text_content}")
     print(f"DEBUG: chat_id: {message.chat.id}")
     
     # Если состояние не совпадает, выходим
@@ -145,11 +145,11 @@ async def process_order_data(message: Message, state: FSMContext, text_content: 
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
                     "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
-    if message.text in menu_buttons:
+    if text_content in menu_buttons:
         await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
         return
     
-    if not message.text:
+    if not text_content:
         await message.answer("Пожалуйста, отправьте текстовое сообщение.")
         return
     
