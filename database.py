@@ -116,6 +116,18 @@ class Database:
                 )
             """)
 
+            # Таблица для отслеживания отправленных заявок в чаты мастеров
+            await db.execute("""
+                CREATE TABLE IF NOT EXISTS order_master_chats (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    order_id INTEGER NOT NULL,
+                    master_chat_id INTEGER NOT NULL,
+                    sent_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                    FOREIGN KEY (order_id) REFERENCES orders(id),
+                    UNIQUE(order_id, master_chat_id)
+                )
+            """)
+
             await db.commit()
 
     async def create_order(self, full_text: str) -> int:
@@ -169,13 +181,15 @@ class Database:
                     return [dict(row) for row in rows]
 
     async def get_master_orders(self, master_chat_id: int) -> List[Dict]:
-        """Получение заявок конкретного мастера"""
+        """Получение заявок, которые были отправлены в чат мастера"""
         async with aiosqlite.connect(self.db_path) as db:
             db.row_factory = aiosqlite.Row
-            async with db.execute(
-                "SELECT * FROM orders WHERE master_chat_id = ? ORDER BY id DESC",
-                (master_chat_id,)
-            ) as cursor:
+            async with db.execute("""
+                SELECT DISTINCT o.* FROM orders o
+                INNER JOIN order_master_chats omc ON o.id = omc.order_id
+                WHERE omc.master_chat_id = ?
+                ORDER BY o.id DESC
+            """, (master_chat_id,)) as cursor:
                 rows = await cursor.fetchall()
                 return [dict(row) for row in rows]
 

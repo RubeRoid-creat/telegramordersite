@@ -244,6 +244,8 @@ async def send_order_to_chats(callback: CallbackQuery, state: FSMContext, bot: B
                 text=order_text,
                 reply_markup=accept_keyboard
             )
+            # Сохраняем информацию о том, что заявка была отправлена в этот чат
+            await db.add_order_to_master_chat(order_id, chat_id)
             sent_count += 1
         except Exception as e:
             print(f"Ошибка отправки в чат {chat_id}: {e}")
