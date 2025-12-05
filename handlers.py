@@ -304,11 +304,15 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
         )
         
         # Отправляем в основную группу
-        if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
+        if MAIN_GROUP_ID:
             try:
                 await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
+                print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
             except Exception as e:
-                print(f"Ошибка отправки отчета: {e}")
+                print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+                print(f"   Тип ошибки: {type(e).__name__}")
+                import traceback
+                traceback.print_exc()
         
         # Определяем, какое меню показывать
         chat_id = message.chat.id
@@ -327,6 +331,253 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
         await state.clear()
     except ValueError:
         await message.answer("Введите корректное число:")
+
+
+@router.message(StateFilter(ReportStates.waiting_long_agreed_amount))
+async def process_long_agreed_amount(message: Message, state: FSMContext):
+    """Обработка согласованной суммы для длительного ремонта"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите число или используйте /cancel для отмены.")
+        return
+    
+    try:
+        amount = float(message.text)
+        await state.update_data(agreed_amount=amount)
+        await state.set_state(ReportStates.waiting_long_description)
+        await message.answer("Опишите, что нужно сделать:")
+    except ValueError:
+        await message.answer("Введите корректное число:")
+
+
+@router.message(StateFilter(ReportStates.waiting_long_description))
+async def process_long_description(message: Message, state: FSMContext):
+    """Обработка описания работ для длительного ремонта"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите описание или используйте /cancel для отмены.")
+        return
+    
+    await state.update_data(work_description=message.text)
+    await state.set_state(ReportStates.waiting_long_close_date)
+    await message.answer("Введите дату закрытия (например, 2024-01-20):")
+
+
+@router.message(StateFilter(ReportStates.waiting_long_close_date))
+async def process_long_close_date(message: Message, state: FSMContext):
+    """Обработка даты закрытия для длительного ремонта"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите дату или используйте /cancel для отмены.")
+        return
+    
+    await state.update_data(close_date=message.text)
+    await state.set_state(ReportStates.waiting_long_close_time)
+    await message.answer("Введите время закрытия (например, 18:00):")
+
+
+@router.message(StateFilter(ReportStates.waiting_long_close_time))
+async def process_long_close_time(message: Message, state: FSMContext, bot: Bot):
+    """Обработка времени закрытия и завершение отчета о длительном ремонте"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите время или используйте /cancel для отмены.")
+        return
+    
+    await state.update_data(close_time=message.text)
+    data = await state.get_data()
+    order_id = data['order_id']
+    
+    # Создаем отчет
+    await db.create_report(
+        order_id=order_id,
+        report_type="long",
+        agreed_amount=data['agreed_amount'],
+        work_description=data['work_description'],
+        close_date=data['close_date'],
+        close_time=data['close_time']
+    )
+    
+    # Обновляем статус заявки
+    await db.update_order_status(order_id, "long_repair")
+    
+    # Получаем информацию о мастере
+    order = await db.get_order(order_id)
+    master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+    
+    # Формируем текст отчета
+    report_text = (
+        f"📋 Отчет по заявке №{order_id}\n\n"
+        f"Тип: Длительный ремонт\n"
+        f"👤 Мастер: @{master_name}\n"
+        f"💰 Согласованная сумма: {data['agreed_amount']} руб.\n"
+        f"🔧 Что нужно сделать: {data['work_description']}\n"
+        f"📅 Дата закрытия: {data['close_date']}\n"
+        f"🕐 Время закрытия: {data['close_time']}"
+    )
+    
+    # Отправляем в основную группу
+    if MAIN_GROUP_ID:
+        try:
+            await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
+            print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
+        except Exception as e:
+            print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+            print(f"   Тип ошибки: {type(e).__name__}")
+            import traceback
+            traceback.print_exc()
+    
+    # Определяем, какое меню показывать
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    
+    if is_master:
+        await message.answer(
+            "✅ Отчет создан и отправлен в основную группу!",
+            reply_markup=await get_master_menu()
+        )
+    else:
+        await message.answer(
+            "✅ Отчет создан и отправлен в основную группу!",
+            reply_markup=get_main_menu()
+        )
+    await state.clear()
+
+
+@router.message(StateFilter(ReportStates.waiting_cancel_reason))
+async def process_cancel_reason(message: Message, state: FSMContext, bot: Bot):
+    """Обработка причины отмены"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите причину или используйте /cancel для отмены.")
+        return
+    
+    await state.update_data(cancel_reason=message.text)
+    data = await state.get_data()
+    order_id = data['order_id']
+    
+    # Создаем отчет
+    await db.create_report(
+        order_id=order_id,
+        report_type="cancel",
+        cancel_reason=data['cancel_reason']
+    )
+    
+    # Обновляем статус заявки
+    await db.update_order_status(order_id, "cancelled")
+    
+    # Получаем информацию о мастере
+    order = await db.get_order(order_id)
+    master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+    
+    # Формируем текст отчета
+    report_text = (
+        f"📋 Отчет по заявке №{order_id}\n\n"
+        f"Тип: Отмена\n"
+        f"👤 Мастер: @{master_name}\n"
+        f"📝 Причина: {data['cancel_reason']}"
+    )
+    
+    # Отправляем в основную группу
+    if MAIN_GROUP_ID:
+        try:
+            await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
+            print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
+        except Exception as e:
+            print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+            print(f"   Тип ошибки: {type(e).__name__}")
+            import traceback
+            traceback.print_exc()
+    
+    # Определяем, какое меню показывать
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    
+    if is_master:
+        await message.answer(
+            "✅ Отчет создан и отправлен в основную группу!",
+            reply_markup=await get_master_menu()
+        )
+    else:
+        await message.answer(
+            "✅ Отчет создан и отправлен в основную группу!",
+            reply_markup=get_main_menu()
+        )
+    await state.clear()
+
+
+@router.message(StateFilter(ReportStates.waiting_refusal_reason))
+async def process_refusal_reason(message: Message, state: FSMContext, bot: Bot):
+    """Обработка причины отказа"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Список заявок"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите причину или используйте /cancel для отмены.")
+        return
+    
+    await state.update_data(refusal_reason=message.text)
+    data = await state.get_data()
+    order_id = data['order_id']
+    
+    # Создаем отчет
+    await db.create_report(
+        order_id=order_id,
+        report_type="refusal",
+        refusal_reason=data['refusal_reason']
+    )
+    
+    # Обновляем статус заявки
+    await db.update_order_status(order_id, "refused")
+    
+    # Получаем информацию о мастере
+    order = await db.get_order(order_id)
+    master_name = order.get('master_username', 'Неизвестный мастер') if order else 'Неизвестный мастер'
+    
+    # Формируем текст отчета
+    report_text = (
+        f"📋 Отчет по заявке №{order_id}\n\n"
+        f"Тип: Отказ\n"
+        f"👤 Мастер: @{master_name}\n"
+        f"📝 Причина: {data['refusal_reason']}"
+    )
+    
+    # Отправляем в основную группу
+    if MAIN_GROUP_ID:
+        try:
+            await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
+            print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
+        except Exception as e:
+            print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+            print(f"   Тип ошибки: {type(e).__name__}")
+            import traceback
+            traceback.print_exc()
+    
+    # Определяем, какое меню показывать
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    
+    if is_master:
+        await message.answer(
+            "✅ Отчет создан и отправлен в основную группу!",
+            reply_markup=await get_master_menu()
+        )
+    else:
+        await message.answer(
+            "✅ Отчет создан и отправлен в основную группу!",
+            reply_markup=get_main_menu()
+        )
+    await state.clear()
 
 
 @router.callback_query(F.data.startswith("select_chat_"))
