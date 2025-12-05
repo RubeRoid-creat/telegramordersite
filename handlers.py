@@ -135,7 +135,7 @@ async def process_order_data(message: Message, state: FSMContext):
     print(f"DEBUG: текущее состояние: {current_state}")
     print(f"DEBUG: ожидаемое состояние: {expected_state}")
     print(f"DEBUG: состояния совпадают: {current_state == expected_state}")
-    print(f"DEBUG: текст: {text_content}")
+    print(f"DEBUG: текст: {message.text}")
     print(f"DEBUG: chat_id: {message.chat.id}")
     
     # Если состояние не совпадает, выходим
@@ -146,18 +146,18 @@ async def process_order_data(message: Message, state: FSMContext):
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
                     "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
-    if text_content in menu_buttons:
+    if message.text in menu_buttons:
         await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
         return
     
-    if not text_content:
+    if not message.text:
         await message.answer("Пожалуйста, отправьте текстовое сообщение.")
         return
     
     # Сохраняем полный текст сообщения как заявку
     try:
-        print(f"DEBUG: Создаю заявку с текстом: {text_content}")
-        order_id = await db.create_order(full_text=text_content)
+        print(f"DEBUG: Создаю заявку с текстом: {message.text}")
+        order_id = await db.create_order(full_text=message.text)
         print(f"DEBUG: Заявка создана, ID: {order_id}")
     except Exception as e:
         print(f"Ошибка создания заявки: {e}")
