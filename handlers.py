@@ -969,7 +969,10 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
     )
     
     # Добавляем заявку в список заявок мастера (если её там еще нет)
-    await db.add_order_to_master_chat(order_id, master_chat_id)
+    try:
+        await db.add_order_to_master_chat(order_id, master_chat_id)
+    except Exception as e:
+        print(f"Ошибка добавления заявки в список мастера: {e}")
     
     # Уведомляем основную группу
     if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:

@@ -180,6 +180,18 @@ class Database:
                     rows = await cursor.fetchall()
                     return [dict(row) for row in rows]
 
+    async def add_order_to_master_chat(self, order_id: int, master_chat_id: int):
+        """Добавление записи о том, что заявка была отправлена в чат мастера"""
+        async with aiosqlite.connect(self.db_path) as db:
+            try:
+                await db.execute("""
+                    INSERT OR IGNORE INTO order_master_chats (order_id, master_chat_id)
+                    VALUES (?, ?)
+                """, (order_id, master_chat_id))
+                await db.commit()
+            except Exception as e:
+                print(f"Ошибка добавления заявки в чат мастера: {e}")
+
     async def get_master_orders(self, master_chat_id: int) -> List[Dict]:
         """Получение заявок, которые были отправлены в чат мастера"""
         async with aiosqlite.connect(self.db_path) as db:
