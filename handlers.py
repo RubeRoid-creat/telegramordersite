@@ -935,9 +935,14 @@ async def menu_my_orders(message: Message, state: FSMContext):
 @router.message(F.text)  # Только текстовые сообщения
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
+    print(f"DEBUG: process_order_data - обработчик вызван для текста: {message.text}")
+    
     # Проверяем состояние вручную
     current_state = await state.get_state()
     expected_state = OrderStates.waiting_order_data
+    
+    print(f"DEBUG: process_order_data - current_state={current_state}, type={type(current_state)}")
+    print(f"DEBUG: process_order_data - expected_state={expected_state}, type={type(expected_state)}")
     
     # Получаем ключи состояний для сравнения
     # В aiogram состояние сохраняется как строка "GroupName:state_name"
@@ -963,12 +968,30 @@ async def process_order_data(message: Message, state: FSMContext):
     
     # Проверяем, совпадает ли состояние
     # Сравниваем и как объекты, и как ключи
-    state_matches = (
-        current_state == expected_state or  # Прямое сравнение объектов
-        current_state_key == expected_state_key  # Сравнение ключей
-    )
+    # В aiogram состояние может быть строкой "GroupName:state_name" или объектом State
+    state_matches = False
+    
+    # Сначала проверяем прямое сравнение объектов
+    if current_state == expected_state:
+        state_matches = True
+    # Если не совпадают как объекты, проверяем ключи
+    elif current_state_key and expected_state_key:
+        # Нормализуем ключи для сравнения (убираем возможные различия в форматировании)
+        current_key_normalized = current_state_key.replace(" ", "").lower()
+        expected_key_normalized = expected_state_key.replace(" ", "").lower()
+        state_matches = current_key_normalized == expected_key_normalized
+    
+    # Дополнительная проверка: если current_state - строка, сравниваем напрямую
+    if not state_matches and isinstance(current_state, str):
+        # current_state может быть "OrderStates:waiting_order_data"
+        # expected_state_key может быть "OrderStates:waiting_order_data"
+        if current_state == expected_state_key:
+            state_matches = True
     
     if not state_matches:
+        print(f"DEBUG: process_order_data - состояние не совпадает, пропускаем")
+        print(f"DEBUG: current_state={current_state}, expected_state={expected_state}")
+        print(f"DEBUG: current_state_key={current_state_key}, expected_state_key={expected_state_key}")
         return  # Не наше состояние, пропускаем обработку
     
     print(f"DEBUG: process_order_data вызван!")
