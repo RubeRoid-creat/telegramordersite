@@ -937,75 +937,35 @@ async def menu_my_orders(message: Message, state: FSMContext):
 
 
 # Обработчик состояния создания заявки - регистрируем ПОСЛЕ всех обработчиков кнопок меню
-# Используем StateFilter и дополнительную проверку для надежности
-@router.message(
-    StateFilter(OrderStates.waiting_order_data),
-    F.text  # Только текстовые сообщения
-)
+@router.message(StateFilter(OrderStates.waiting_order_data), F.text)
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
-    print(f"DEBUG: process_order_data - обработчик вызван для текста: {message.text}")
-    
-    # Дополнительная проверка состояния для отладки
-    current_state = await state.get_state()
-    expected_state = OrderStates.waiting_order_data
-    expected_state_key = f"{expected_state.group}:{expected_state.state}"
-    
-    print(f"DEBUG: process_order_data - current_state={current_state}, type={type(current_state)}")
-    print(f"DEBUG: process_order_data - expected_state_key={expected_state_key}")
-    
-    # Проверяем состояние еще раз для уверенности
-    # В aiogram состояние сохраняется как строка "OrderStates:waiting_order_data"
-    if isinstance(current_state, str):
-        state_matches = current_state == expected_state_key
-    else:
-        # Если это объект, сравниваем через ключи
-        try:
-            current_state_key = f"{current_state.group}:{current_state.state}"
-            state_matches = current_state_key == expected_state_key
-        except AttributeError:
-            state_matches = current_state == expected_state
-    
-    print(f"DEBUG: process_order_data - state_matches={state_matches}")
-    
-    if not state_matches:
-        print(f"DEBUG: process_order_data - ВНИМАНИЕ! StateFilter пропустил, но состояние не совпадает!")
-        return  # Не наше состояние, пропускаем обработку
-    
-    print(f"DEBUG: process_order_data вызван!")
-    print(f"DEBUG: текущее состояние: {current_state} (ключ: {current_state_key})")
-    print(f"DEBUG: ожидаемое состояние: {expected_state} (ключ: {expected_state_key})")
-    print(f"DEBUG: состояния совпадают: {state_matches}")
-    print(f"DEBUG: текст: {message.text}")
-    print(f"DEBUG: chat_id: {message.chat.id}")
-    
-    # Игнорируем команды (сообщения, начинающиеся с /)
+    # Игнорируем команды (кроме /cancel, который обрабатывается отдельно)
     if message.text and message.text.startswith('/'):
-        print(f"DEBUG: Игнорируем команду: {message.text}")
-        await message.answer(
-            "Пожалуйста, отправьте текст заявки, а не команду.\n\n"
-            "Используйте /cancel для отмены создания заявки."
-        )
+        if message.text != '/cancel':
+            await message.answer(
+                "Пожалуйста, отправьте текст заявки, а не команду.\n\n"
+                "Используйте /cancel для отмены создания заявки."
+            )
         return
     
-    # Игнорируем нажатия кнопок меню в состоянии ожидания данных
+    # Игнорируем нажатия кнопок меню
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
                     "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
     if message.text in menu_buttons:
         await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
         return
     
-    if not message.text:
-        await message.answer("Пожалуйста, отправьте текстовое сообщение.")
+    if not message.text or not message.text.strip():
+        await message.answer("Пожалуйста, отправьте текстовое сообщение с заявкой.")
         return
     
     # Сохраняем полный текст сообщения как заявку
     try:
-        print(f"DEBUG: Создаю заявку с текстом: {message.text}")
-        order_id = await db.create_order(full_text=message.text)
-        print(f"DEBUG: Заявка создана, ID: {order_id}")
+        order_id = await db.create_order(full_text=message.text.strip())
+        print(f"✅ Заявка #{order_id} создана")
     except Exception as e:
-        print(f"Ошибка создания заявки: {e}")
+        print(f"❌ Ошибка создания заявки: {e}")
         import traceback
         traceback.print_exc()
         await message.answer("Произошла ошибка при создании заявки. Попробуйте еще раз.")
@@ -1568,65 +1528,21 @@ async def cmd_add_master(message: Message, bot: Bot):
     )
 
 
-# Универсальный обработчик для отладки - должен быть ПОСЛЕДНИМ
-# Ловит все текстовые сообщения, которые не были обработаны другими обработчиками
+
+
+# Универсальный обработчик для необработанных сообщений - должен быть ПОСЛЕДНИМ
 @router.message(F.text)
 async def debug_unhandled_text(message: Message, state: FSMContext):
-    """Обработчик для отладки - ловит все необработанные текстовые сообщения"""
+    """Обработчик для необработанных текстовых сообщений"""
     current_state = await state.get_state()
-    print(f"DEBUG: debug_unhandled_text вызван!")
-    print(f"DEBUG: Текст: {message.text}")
-    print(f"DEBUG: Текущее состояние: {current_state}")
-    print(f"DEBUG: Chat ID: {message.chat.id}")
     
-    # Если состояние waiting_order_data, но основной обработчик не сработал
+    # Если есть активное состояние, не обрабатываем здесь
     if current_state:
-        current_state_str = str(current_state)
-        # Проверяем, содержит ли состояние ключ "waiting_order_data"
-        if "waiting_order_data" in current_state_str:
-            print(f"DEBUG: ВНИМАНИЕ! Состояние содержит waiting_order_data, но process_order_data не сработал!")
-            print(f"DEBUG: Пытаемся обработать вручную...")
-            # Вызываем обработку вручную
-            # Но не вызываем напрямую, чтобы избежать рекурсии
-            # Вместо этого просто создаем заявку
-            try:
-                order_id = await db.create_order(full_text=message.text)
-                print(f"DEBUG: Заявка создана через debug_unhandled_text, ID: {order_id}")
-                await message.answer(f"✅ Заявка #{order_id} создана!")
-                await state.clear()
-            except Exception as e:
-                print(f"DEBUG: Ошибка создания заявки: {e}")
-                import traceback
-                traceback.print_exc()
-            return
+        print(f"DEBUG: Сообщение не обработано, состояние: {current_state}, текст: {message.text}")
+        return
     
-    # Для всех остальных случаев просто показываем меню
+    # Для всех остальных случаев показываем меню
     await message.answer(
         "Не понял команду. Используйте меню или команды бота.",
         reply_markup=get_main_menu()
     )
-
-
-# Резервный обработчик для состояния waiting_order_data
-# Срабатывает только если основной обработчик не сработал
-# Это fallback на случай проблем с StateFilter
-@router.message(
-    F.text,
-    ~F.text.startswith('/'),  # Не команды
-    ~F.text.in_(["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
-                 "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"])
-)
-async def fallback_order_data(message: Message, state: FSMContext):
-    """Резервный обработчик для создания заявки - срабатывает если основной не сработал"""
-    current_state = await state.get_state()
-    current_state_str = str(current_state) if current_state else None
-    expected_state_str = str(OrderStates.waiting_order_data)
-    
-    # Проверяем состояние через строковое сравнение
-    if current_state_str == expected_state_str:
-        print(f"DEBUG: fallback_order_data вызван для состояния waiting_order_data!")
-        print(f"DEBUG: Текст: {message.text}")
-        print(f"DEBUG: Это означает, что основной обработчик не сработал!")
-        # Вызываем обработку вручную
-        await process_order_data(message, state)
-        return
