@@ -132,6 +132,8 @@ async def cmd_new_order(message: Message, state: FSMContext):
         return
     
     await state.set_state(OrderStates.waiting_order_data)
+    current_state = await state.get_state()
+    print(f"DEBUG: cmd_new_order - состояние установлено: {current_state}")
     await message.answer(
         "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):",
         reply_markup=get_main_menu()
@@ -142,7 +144,9 @@ async def cmd_new_order(message: Message, state: FSMContext):
 @router.message(StateFilter(OrderStates.waiting_order_data))
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
-    print(f"DEBUG: process_order_data вызван, текст: {message.text}")
+    current_state = await state.get_state()
+    print(f"DEBUG: process_order_data вызван, состояние: {current_state}, текст: {message.text}, chat_id: {message.chat.id}")
+    print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
     
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
