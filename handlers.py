@@ -88,6 +88,16 @@ class ReportStates(StatesGroup):
     waiting_refusal_reason = State()
 
 
+# Универсальный обработчик для отладки - регистрируем в самом начале
+@router.message()
+async def debug_all_messages(message: Message, state: FSMContext):
+    """Отладочный обработчик для всех сообщений"""
+    current_state = await state.get_state()
+    print(f"DEBUG: Получено сообщение - текст: {message.text}, состояние: {current_state}, chat_id: {message.chat.id}")
+    # Не обрабатываем, просто логируем - другие обработчики обработают
+    return
+
+
 @router.message(Command("start"))
 async def cmd_start(message: Message, state: FSMContext):
     """Обработчик команды /start"""
@@ -145,7 +155,10 @@ async def cmd_new_order(message: Message, state: FSMContext):
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
     current_state = await state.get_state()
-    print(f"DEBUG: process_order_data вызван, состояние: {current_state}, текст: {message.text}, chat_id: {message.chat.id}")
+    print(f"DEBUG: process_order_data вызван!")
+    print(f"DEBUG: состояние: {current_state}")
+    print(f"DEBUG: текст: {message.text}")
+    print(f"DEBUG: chat_id: {message.chat.id}")
     print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
     
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
