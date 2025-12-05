@@ -1054,7 +1054,7 @@ async def process_report_type(callback: CallbackQuery, state: FSMContext):
     await callback.answer()
 
 
-@router.message(ReportStates.waiting_order_id)
+@router.message(StateFilter(ReportStates.waiting_order_id))
 async def process_order_id(message: Message, state: FSMContext):
     """Обработка номера заявки"""
     try:
@@ -1179,7 +1179,7 @@ async def process_long_agreed_amount(message: Message, state: FSMContext):
         await message.answer("Введите корректное число:")
 
 
-@router.message(ReportStates.waiting_long_description)
+@router.message(StateFilter(ReportStates.waiting_long_description))
 async def process_long_description(message: Message, state: FSMContext):
     """Обработка описания работ для длительного ремонта"""
     await state.update_data(work_description=message.text)
@@ -1187,7 +1187,7 @@ async def process_long_description(message: Message, state: FSMContext):
     await message.answer("Введите дату закрытия (например, 2024-01-20):")
 
 
-@router.message(ReportStates.waiting_long_close_date)
+@router.message(StateFilter(ReportStates.waiting_long_close_date))
 async def process_long_close_date(message: Message, state: FSMContext):
     """Обработка даты закрытия для длительного ремонта"""
     # Игнорируем кнопки меню
@@ -1261,7 +1261,7 @@ async def process_long_close_time(message: Message, state: FSMContext, bot: Bot)
     await state.clear()
 
 
-@router.message(ReportStates.waiting_cancel_reason)
+@router.message(StateFilter(ReportStates.waiting_cancel_reason))
 async def process_cancel_reason(message: Message, state: FSMContext, bot: Bot):
     """Обработка причины отмены"""
     await state.update_data(cancel_reason=message.text)
