@@ -167,12 +167,15 @@ async def menu_new_order(message: Message, state: FSMContext):
     await cmd_new_order(message, state)
 
 
+# Обработчик состояния создания заявки - регистрируем ПЕРЕД обработчиками кнопок меню
 @router.message(StateFilter(OrderStates.waiting_order_data))
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
+    print(f"DEBUG: process_order_data вызван, текст: {message.text}")
+    
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
-                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров"]
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
     if message.text in menu_buttons:
         await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
         return
@@ -183,9 +186,13 @@ async def process_order_data(message: Message, state: FSMContext):
     
     # Сохраняем полный текст сообщения как заявку
     try:
+        print(f"DEBUG: Создаю заявку с текстом: {message.text}")
         order_id = await db.create_order(full_text=message.text)
+        print(f"DEBUG: Заявка создана, ID: {order_id}")
     except Exception as e:
         print(f"Ошибка создания заявки: {e}")
+        import traceback
+        traceback.print_exc()
         await message.answer("Произошла ошибка при создании заявки. Попробуйте еще раз.")
         return
     
