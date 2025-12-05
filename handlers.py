@@ -35,7 +35,15 @@ async def debug_middleware(handler, event, data):
     try:
         # Получаем информацию о том, какой обработчик будет вызван
         handler_name = getattr(handler, '__name__', 'unknown')
-        print(f"DEBUG MIDDLEWARE: Вызывается обработчик: {handler_name}")
+        handler_qualname = getattr(handler, '__qualname__', 'unknown')
+        print(f"DEBUG MIDDLEWARE: Вызывается обработчик: {handler_name} ({handler_qualname})")
+        
+        # Если состояние waiting_order_data, проверяем, что это правильный обработчик
+        if state:
+            current_state = await state.get_state()
+            if current_state and "waiting_order_data" in str(current_state):
+                if handler_name != "process_order_data" and handler_name != "call":
+                    print(f"DEBUG MIDDLEWARE: ⚠️ ВНИМАНИЕ! Состояние waiting_order_data, но вызывается {handler_name} вместо process_order_data!")
         
         result = await handler(event, data)
         
@@ -181,7 +189,8 @@ async def cmd_new_order(message: Message, state: FSMContext):
 
 # Обработчик состояния создания заявки - регистрируем ПЕРЕД обработчиками кнопок меню
 # чтобы он имел приоритет при обработке сообщений в состоянии waiting_order_data
-@router.message(StateFilter(OrderStates.waiting_order_data), F.text)
+# ВАЖНО: Этот обработчик должен быть зарегистрирован ПЕРВЫМ среди обработчиков текстовых сообщений
+@router.message(StateFilter(OrderStates.waiting_order_data))
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
     print(f"DEBUG: process_order_data вызван! Текст: {message.text}, chat_id: {message.chat.id}")
@@ -198,9 +207,14 @@ async def process_order_data(message: Message, state: FSMContext):
         print(f"DEBUG: process_order_data - ВНИМАНИЕ! Состояние не waiting_order_data: {state_str}")
         return
     
+    # Проверяем, что это текстовое сообщение
+    if not message.text:
+        print(f"DEBUG: process_order_data - не текстовое сообщение, игнорируем")
+        return
+    
     # Игнорируем команды (кроме /cancel, который обрабатывается отдельно)
-    if message.text and message.text.startswith('/'):
-        if message.text != '/cancel':
+    if message.text.startswith('/'):
+        if message.text != '/cancel' and not message.text.startswith('/cancel@'):
             await message.answer(
                 "Пожалуйста, отправьте текст заявки, а не команду.\n\n"
                 "Используйте /cancel для отмены создания заявки."
