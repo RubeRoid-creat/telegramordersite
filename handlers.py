@@ -178,11 +178,17 @@ async def cmd_new_order(message: Message, state: FSMContext):
     ~StateFilter(ReportStates.waiting_cancel_reason),
     ~StateFilter(ReportStates.waiting_refusal_reason),
     ~StateFilter(ReportStates.waiting_order_id),
-    ~StateFilter(OrderStates.waiting_order_data),
     ~StateFilter(OrderStates.waiting_chat_selection)
 )
 async def menu_new_order(message: Message, state: FSMContext):
     """Обработчик кнопки меню - создать новую заявку"""
+    # Проверяем состояние - если уже в процессе создания заявки, игнорируем
+    current_state = await state.get_state()
+    if current_state and "waiting_order_data" in str(current_state):
+        print(f"DEBUG: menu_new_order - игнорируем, состояние уже waiting_order_data")
+        await message.answer("Вы уже в процессе создания заявки. Отправьте текст заявки или используйте /cancel для отмены.")
+        return
+    
     # Мастера не могут создавать заявки
     chat_id = message.chat.id
     is_master = await db.is_master_chat(chat_id)
@@ -1555,10 +1561,79 @@ async def debug_unhandled_text(message: Message, state: FSMContext):
     """Обработчик для необработанных текстовых сообщений"""
     current_state = await state.get_state()
     
-    # Если есть активное состояние, не обрабатываем здесь
+    # Если есть активное состояние, проверяем его
     if current_state:
-        print(f"DEBUG: Сообщение не обработано, состояние: {current_state}, текст: {message.text}")
-        return
+        state_str = str(current_state)
+        print(f"DEBUG: debug_unhandled_text - Сообщение не обработано, состояние: {current_state}, текст: {message.text}")
+        
+        # Если состояние waiting_order_data, но основной обработчик не сработал - обрабатываем здесь
+        if "waiting_order_data" in state_str:
+            print(f"DEBUG: debug_unhandled_text - ⚠️ ВНИМАНИЕ! Состояние waiting_order_data, но process_order_data не сработал!")
+            print(f"DEBUG: debug_unhandled_text - Обрабатываем заявку в fallback обработчике")
+            
+            # Игнорируем команды и кнопки меню
+            if message.text and message.text.startswith('/') and message.text != '/cancel':
+                return
+            menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                            "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
+            if message.text in menu_buttons:
+                return
+            
+            if not message.text or not message.text.strip():
+                return
+            
+            # Создаем заявку
+            try:
+                order_id = await db.create_order(full_text=message.text.strip())
+                print(f"✅ Заявка #{order_id} создана через fallback обработчик")
+                await state.update_data(order_id=order_id)
+                await state.set_state(OrderStates.waiting_chat_selection)
+                
+                master_chats = await db.get_master_chats()
+                if not master_chats:
+                    await message.answer(
+                        f"✅ Заявка #{order_id} создана!\n\n"
+                        "Нет доступных чатов мастеров. Добавьте чаты через /add_master, "
+                        "затем используйте /orders для отправки заявки.",
+                        reply_markup=get_main_menu()
+                    )
+                    await state.clear()
+                    return
+                
+                keyboard = []
+                for chat in master_chats:
+                    chat_name = chat.get('master_name', f"Чат {chat['chat_id']}")
+                    keyboard.append([
+                        InlineKeyboardButton(
+                            text=chat_name,
+                            callback_data=f"select_chat_{chat['chat_id']}"
+                        )
+                    ])
+                
+                keyboard.append([
+                    InlineKeyboardButton(
+                        text="Отправить во все чаты",
+                        callback_data="select_chat_all"
+                    )
+                ])
+                
+                keyboard.append([
+                    InlineKeyboardButton(
+                        text="Сохранить без отправки",
+                        callback_data="save_without_send"
+                    )
+                ])
+                
+                await message.answer(
+                    f"✅ Заявка #{order_id} создана!\n\n"
+                    "Выберите чаты для отправки:",
+                    reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+                )
+            except Exception as e:
+                print(f"❌ Ошибка создания заявки в fallback: {e}")
+                import traceback
+                traceback.print_exc()
+            return
     
     # Для всех остальных случаев показываем меню
     await message.answer(
