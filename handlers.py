@@ -954,6 +954,7 @@ async def back_to_orders(callback: CallbackQuery):
 async def accept_order(callback: CallbackQuery, bot: Bot):
     """Обработка принятия заявки мастером"""
     order_id = int(callback.data.replace("accept_order_", ""))
+    master_chat_id = callback.message.chat.id
     
     # Получаем имя мастера
     master_name = callback.from_user.full_name or callback.from_user.username or "Неизвестный мастер"
@@ -963,9 +964,12 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
     await db.update_order_status(
         order_id=order_id,
         status="accepted",
-        master_chat_id=callback.message.chat.id,
+        master_chat_id=master_chat_id,
         master_username=master_username
     )
+    
+    # Добавляем заявку в список заявок мастера (если её там еще нет)
+    await db.add_order_to_master_chat(order_id, master_chat_id)
     
     # Уведомляем основную группу
     if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
