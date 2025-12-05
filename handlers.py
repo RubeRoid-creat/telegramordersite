@@ -179,41 +179,6 @@ async def cmd_new_order(message: Message, state: FSMContext):
     )
 
 
-@router.message(
-    F.text == "➕ Создать новую заявку",
-    ~StateFilter(ReportStates.waiting_completed_total),
-    ~StateFilter(ReportStates.waiting_completed_cost),
-    ~StateFilter(ReportStates.waiting_long_agreed_amount),
-    ~StateFilter(ReportStates.waiting_long_description),
-    ~StateFilter(ReportStates.waiting_long_close_date),
-    ~StateFilter(ReportStates.waiting_long_close_time),
-    ~StateFilter(ReportStates.waiting_cancel_reason),
-    ~StateFilter(ReportStates.waiting_refusal_reason),
-    ~StateFilter(ReportStates.waiting_order_id),
-    ~StateFilter(OrderStates.waiting_chat_selection)
-)
-async def menu_new_order(message: Message, state: FSMContext):
-    """Обработчик кнопки меню - создать новую заявку"""
-    # Проверяем состояние - если уже в процессе создания заявки, игнорируем
-    current_state = await state.get_state()
-    if current_state and "waiting_order_data" in str(current_state):
-        print(f"DEBUG: menu_new_order - игнорируем, состояние уже waiting_order_data")
-        await message.answer("Вы уже в процессе создания заявки. Отправьте текст заявки или используйте /cancel для отмены.")
-        return
-    
-    # Мастера не могут создавать заявки
-    chat_id = message.chat.id
-    is_master = await db.is_master_chat(chat_id)
-    if is_master:
-        await message.answer(
-            "Мастера не могут создавать заявки. Используйте меню '📋 Мои заявки' для работы с заявками.",
-            reply_markup=await get_master_menu()
-        )
-        return
-    
-    await cmd_new_order(message, state)
-
-
 # Обработчик состояния создания заявки - регистрируем ПЕРЕД обработчиками кнопок меню
 # чтобы он имел приоритет при обработке сообщений в состоянии waiting_order_data
 @router.message(StateFilter(OrderStates.waiting_order_data), F.text)
@@ -310,6 +275,44 @@ async def process_order_data(message: Message, state: FSMContext):
         "Выберите чаты для отправки:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
     )
+
+
+@router.message(
+    F.text == "➕ Создать новую заявку",
+    ~StateFilter(ReportStates.waiting_completed_total),
+    ~StateFilter(ReportStates.waiting_completed_cost),
+    ~StateFilter(ReportStates.waiting_long_agreed_amount),
+    ~StateFilter(ReportStates.waiting_long_description),
+    ~StateFilter(ReportStates.waiting_long_close_date),
+    ~StateFilter(ReportStates.waiting_long_close_time),
+    ~StateFilter(ReportStates.waiting_cancel_reason),
+    ~StateFilter(ReportStates.waiting_refusal_reason),
+    ~StateFilter(ReportStates.waiting_order_id),
+    ~StateFilter(OrderStates.waiting_order_data),  # НЕ срабатывать, если уже в процессе создания заявки
+    ~StateFilter(OrderStates.waiting_chat_selection)
+)
+async def menu_new_order(message: Message, state: FSMContext):
+    """Обработчик кнопки меню - создать новую заявку"""
+    print(f"DEBUG: menu_new_order вызван, состояние: {await state.get_state()}")
+    
+    # Дополнительная проверка состояния для надежности
+    current_state = await state.get_state()
+    if current_state and "waiting_order_data" in str(current_state):
+        print(f"DEBUG: menu_new_order - игнорируем, состояние уже waiting_order_data")
+        await message.answer("Вы уже в процессе создания заявки. Отправьте текст заявки или используйте /cancel для отмены.")
+        return
+    
+    # Мастера не могут создавать заявки
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    if is_master:
+        await message.answer(
+            "Мастера не могут создавать заявки. Используйте меню '📋 Мои заявки' для работы с заявками.",
+            reply_markup=await get_master_menu()
+        )
+        return
+    
+    await cmd_new_order(message, state)
 
 
 # Обработчики состояний отчетов - регистрируем ПЕРЕД обработчиками кнопок меню
