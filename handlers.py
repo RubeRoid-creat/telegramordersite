@@ -280,9 +280,18 @@ def format_orders_list(orders: list, title: str) -> tuple:
             'long_repair': '⏳'
         }.get(order['status'], '📋')
         
+        # Получаем текст для отображения
+        display_text = ""
+        if order.get('address'):
+            display_text = order['address'][:30]
+        elif order.get('full_text'):
+            display_text = order['full_text'][:30]
+        else:
+            display_text = "Без описания"
+        
         keyboard.append([
             InlineKeyboardButton(
-                text=f"{status_emoji} Заявка #{order['id']} - {order['address'][:30]}",
+                text=f"{status_emoji} Заявка #{order['id']} - {display_text}",
                 callback_data=f"view_order_{order['id']}"
             )
         ])
@@ -597,9 +606,18 @@ async def back_to_orders(callback: CallbackQuery):
             'long_repair': '⏳'
         }.get(order['status'], '📋')
         
+        # Получаем текст для отображения
+        display_text = ""
+        if order.get('address'):
+            display_text = order['address'][:30]
+        elif order.get('full_text'):
+            display_text = order['full_text'][:30]
+        else:
+            display_text = "Без описания"
+        
         keyboard.append([
             InlineKeyboardButton(
-                text=f"{status_emoji} Заявка #{order['id']} - {order['address'][:30]}",
+                text=f"{status_emoji} Заявка #{order['id']} - {display_text}",
                 callback_data=f"view_order_{order['id']}"
             )
         ])
