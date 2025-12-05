@@ -14,6 +14,21 @@ load_dotenv()
 router = Router()
 db = Database()
 
+# Middleware для отладки - логируем все входящие сообщения
+@router.message.middleware()
+async def debug_middleware(handler, event, data):
+    """Middleware для отладки - логируем все сообщения"""
+    message = event
+    state = data.get("state")
+    if state:
+        current_state = await state.get_state()
+        print(f"DEBUG MIDDLEWARE: Получено сообщение - текст: {message.text}, состояние: {current_state}, chat_id: {message.chat.id}")
+    else:
+        print(f"DEBUG MIDDLEWARE: Получено сообщение - текст: {message.text}, состояние: None, chat_id: {message.chat.id}")
+    
+    # Продолжаем обработку
+    return await handler(event, data)
+
 # Получаем ID основной группы
 _main_group_id = os.getenv("MAIN_GROUP_ID", "0")
 try:
