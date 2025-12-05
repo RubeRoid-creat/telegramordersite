@@ -1,7 +1,7 @@
 """Обработчики команд и сообщений бота"""
 from aiogram import Router, F, Bot
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
-from aiogram.filters import Command
+from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from database import Database
@@ -84,7 +84,7 @@ async def menu_new_order(message: Message, state: FSMContext):
     await cmd_new_order(message, state)
 
 
-@router.message(OrderStates.waiting_order_data)
+@router.message(StateFilter(OrderStates.waiting_order_data))
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
@@ -99,7 +99,12 @@ async def process_order_data(message: Message, state: FSMContext):
         return
     
     # Сохраняем полный текст сообщения как заявку
-    order_id = await db.create_order(full_text=message.text)
+    try:
+        order_id = await db.create_order(full_text=message.text)
+    except Exception as e:
+        print(f"Ошибка создания заявки: {e}")
+        await message.answer("Произошла ошибка при создании заявки. Попробуйте еще раз.")
+        return
     
     await state.update_data(order_id=order_id)
     await state.set_state(OrderStates.waiting_chat_selection)
