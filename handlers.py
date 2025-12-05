@@ -118,31 +118,7 @@ async def cmd_cancel(message: Message, state: FSMContext):
     await message.answer("Операция отменена.", reply_markup=get_main_menu())
 
 
-@router.message(Command("new_order"))
-async def cmd_new_order(message: Message, state: FSMContext):
-    """Начало создания новой заявки"""
-    # Мастера не могут создавать заявки
-    chat_id = message.chat.id
-    is_master = await db.is_master_chat(chat_id)
-    if is_master:
-        await message.answer(
-            "Мастера не могут создавать заявки. Используйте меню '📋 Мои заявки' для работы с заявками.",
-            reply_markup=await get_master_menu()
-        )
-        return
-    
-    await state.set_state(OrderStates.waiting_order_data)
-    current_state = await state.get_state()
-    print(f"DEBUG: cmd_new_order - состояние установлено: {current_state}")
-    print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
-    print(f"DEBUG: Сравнение: {current_state == OrderStates.waiting_order_data}")
-    await message.answer(
-        "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):",
-        reply_markup=get_main_menu()
-    )
-
-
-# Обработчик состояния создания заявки - регистрируем ПЕРЕД обработчиками кнопок меню
+# Обработчик состояния создания заявки - регистрируем ПЕРЕД ВСЕМИ остальными обработчиками сообщений
 @router.message(StateFilter(OrderStates.waiting_order_data))
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
