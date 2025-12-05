@@ -134,6 +134,8 @@ async def cmd_new_order(message: Message, state: FSMContext):
     await state.set_state(OrderStates.waiting_order_data)
     current_state = await state.get_state()
     print(f"DEBUG: cmd_new_order - состояние установлено: {current_state}")
+    print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
+    print(f"DEBUG: Сравнение: {current_state == OrderStates.waiting_order_data}")
     await message.answer(
         "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):",
         reply_markup=get_main_menu()
