@@ -1060,6 +1060,13 @@ async def process_order_id(message: Message, state: FSMContext):
 @router.message(ReportStates.waiting_completed_total)
 async def process_completed_total(message: Message, state: FSMContext):
     """Обработка общей суммы для завершенного ремонта"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите число или используйте /cancel для отмены.")
+        return
+    
     try:
         total = float(message.text)
         await state.update_data(total_amount=total)
@@ -1072,6 +1079,13 @@ async def process_completed_total(message: Message, state: FSMContext):
 @router.message(ReportStates.waiting_completed_cost)
 async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
     """Обработка себестоимости и завершение отчета о завершении"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите число или используйте /cancel для отмены.")
+        return
+    
     try:
         cost = float(message.text)
         data = await state.get_data()
@@ -1141,6 +1155,13 @@ async def process_long_description(message: Message, state: FSMContext):
 @router.message(ReportStates.waiting_long_close_date)
 async def process_long_close_date(message: Message, state: FSMContext):
     """Обработка даты закрытия для длительного ремонта"""
+    # Игнорируем кнопки меню
+    menu_buttons = ["📋 Мои заявки", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, введите дату или используйте /cancel для отмены.")
+        return
+    
     await state.update_data(close_date=message.text)
     await state.set_state(ReportStates.waiting_long_close_time)
     await message.answer("Введите время закрытия (например, 18:00):")
