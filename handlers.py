@@ -1679,8 +1679,6 @@ async def debug_unhandled_text(message: Message, state: FSMContext):
                 traceback.print_exc()
             return
     
-    # Для всех остальных случаев показываем меню
-    await message.answer(
-        "Не понял команду. Используйте меню или команды бота.",
-        reply_markup=get_main_menu()
-    )
+    # Для сообщений без активного состояния - просто игнорируем
+    # Бот не должен отвечать на все сообщения в группе
+    print(f"DEBUG: debug_unhandled_text - Сообщение проигнорировано (нет активного состояния): {message.text}")
