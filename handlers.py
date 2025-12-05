@@ -2,6 +2,7 @@
 from aiogram import Router, F, Bot
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.filters import Command, StateFilter
+from aiogram.filters.state import StateFilter as SF
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from database import Database
@@ -387,16 +388,24 @@ async def menu_orders(message: Message, state: FSMContext):
     await cmd_orders(message)
 
 
-@router.message(F.text == "✔️ Завершенные заявки")
+@router.message(
+    F.text == "✔️ Завершенные заявки",
+    ~StateFilter(ReportStates.waiting_completed_total),
+    ~StateFilter(ReportStates.waiting_completed_cost),
+    ~StateFilter(ReportStates.waiting_long_agreed_amount),
+    ~StateFilter(ReportStates.waiting_long_description),
+    ~StateFilter(ReportStates.waiting_long_close_date),
+    ~StateFilter(ReportStates.waiting_long_close_time),
+    ~StateFilter(ReportStates.waiting_cancel_reason),
+    ~StateFilter(ReportStates.waiting_refusal_reason),
+    ~StateFilter(ReportStates.waiting_order_id),
+    ~StateFilter(OrderStates.waiting_order_data),
+    ~StateFilter(OrderStates.waiting_chat_selection)
+)
 async def menu_completed_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - завершенные заявки"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
-    # Если пользователь в состоянии создания отчета, игнорируем кнопку
-    current_state = await state.get_state()
-    if current_state and current_state.startswith("ReportStates"):
         return
     
     chat_id = message.chat.id
@@ -428,16 +437,24 @@ async def menu_completed_orders(message: Message, state: FSMContext):
         await message.answer(text, reply_markup=keyboard)
 
 
-@router.message(F.text == "⏳ Заявки на длительном ремонте")
+@router.message(
+    F.text == "⏳ Заявки на длительном ремонте",
+    ~StateFilter(ReportStates.waiting_completed_total),
+    ~StateFilter(ReportStates.waiting_completed_cost),
+    ~StateFilter(ReportStates.waiting_long_agreed_amount),
+    ~StateFilter(ReportStates.waiting_long_description),
+    ~StateFilter(ReportStates.waiting_long_close_date),
+    ~StateFilter(ReportStates.waiting_long_close_time),
+    ~StateFilter(ReportStates.waiting_cancel_reason),
+    ~StateFilter(ReportStates.waiting_refusal_reason),
+    ~StateFilter(ReportStates.waiting_order_id),
+    ~StateFilter(OrderStates.waiting_order_data),
+    ~StateFilter(OrderStates.waiting_chat_selection)
+)
 async def menu_long_repair_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - заявки на длительном ремонте"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
-    # Если пользователь в состоянии создания отчета, игнорируем кнопку
-    current_state = await state.get_state()
-    if current_state and current_state.startswith("ReportStates"):
         return
     
     chat_id = message.chat.id
@@ -469,16 +486,24 @@ async def menu_long_repair_orders(message: Message, state: FSMContext):
         await message.answer(text, reply_markup=keyboard)
 
 
-@router.message(F.text == "👥 Список мастеров")
+@router.message(
+    F.text == "👥 Список мастеров",
+    ~StateFilter(ReportStates.waiting_completed_total),
+    ~StateFilter(ReportStates.waiting_completed_cost),
+    ~StateFilter(ReportStates.waiting_long_agreed_amount),
+    ~StateFilter(ReportStates.waiting_long_description),
+    ~StateFilter(ReportStates.waiting_long_close_date),
+    ~StateFilter(ReportStates.waiting_long_close_time),
+    ~StateFilter(ReportStates.waiting_cancel_reason),
+    ~StateFilter(ReportStates.waiting_refusal_reason),
+    ~StateFilter(ReportStates.waiting_order_id),
+    ~StateFilter(OrderStates.waiting_order_data),
+    ~StateFilter(OrderStates.waiting_chat_selection)
+)
 async def menu_masters(message: Message, state: FSMContext):
     """Обработчик кнопки меню - список мастеров"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
-    # Если пользователь в состоянии создания отчета, игнорируем кнопку
-    current_state = await state.get_state()
-    if current_state and current_state.startswith("ReportStates"):
         return
     
     master_chats = await db.get_master_chats()
@@ -500,16 +525,24 @@ async def menu_masters(message: Message, state: FSMContext):
     await message.answer(masters_text, reply_markup=get_main_menu())
 
 
-@router.message(F.text == "📋 Мои заявки")
+@router.message(
+    F.text == "📋 Мои заявки",
+    ~StateFilter(ReportStates.waiting_completed_total),
+    ~StateFilter(ReportStates.waiting_completed_cost),
+    ~StateFilter(ReportStates.waiting_long_agreed_amount),
+    ~StateFilter(ReportStates.waiting_long_description),
+    ~StateFilter(ReportStates.waiting_long_close_date),
+    ~StateFilter(ReportStates.waiting_long_close_time),
+    ~StateFilter(ReportStates.waiting_cancel_reason),
+    ~StateFilter(ReportStates.waiting_refusal_reason),
+    ~StateFilter(ReportStates.waiting_order_id),
+    ~StateFilter(OrderStates.waiting_order_data),
+    ~StateFilter(OrderStates.waiting_chat_selection)
+)
 async def menu_my_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - мои заявки (для мастеров)"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
-    # Если пользователь в состоянии создания отчета, игнорируем кнопку
-    current_state = await state.get_state()
-    if current_state and current_state.startswith("ReportStates"):
         return
     
     chat_id = message.chat.id
