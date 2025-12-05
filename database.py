@@ -16,18 +16,25 @@ class Database:
             await db.execute("""
                 CREATE TABLE IF NOT EXISTS orders (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    address TEXT NOT NULL,
-                    date TEXT NOT NULL,
-                    time TEXT NOT NULL,
-                    phone TEXT NOT NULL,
-                    device_type TEXT NOT NULL,
-                    problem TEXT NOT NULL,
+                    full_text TEXT NOT NULL,
+                    address TEXT,
+                    date TEXT,
+                    time TEXT,
+                    phone TEXT,
+                    device_type TEXT,
+                    problem TEXT,
                     status TEXT DEFAULT 'new',
                     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                     master_chat_id INTEGER,
                     master_username TEXT
                 )
             """)
+            
+            # Добавляем поле full_text если его нет (для существующих БД)
+            try:
+                await db.execute("ALTER TABLE orders ADD COLUMN full_text TEXT")
+            except:
+                pass  # Поле уже существует
 
             # Таблица чатов (мастеров)
             await db.execute("""
@@ -60,21 +67,13 @@ class Database:
 
             await db.commit()
 
-    async def create_order(
-        self,
-        address: str,
-        date: str,
-        time: str,
-        phone: str,
-        device_type: str,
-        problem: str
-    ) -> int:
-        """Создание новой заявки"""
+    async def create_order(self, full_text: str) -> int:
+        """Создание новой заявки из полного текста сообщения"""
         async with aiosqlite.connect(self.db_path) as db:
             cursor = await db.execute("""
-                INSERT INTO orders (address, date, time, phone, device_type, problem)
-                VALUES (?, ?, ?, ?, ?, ?)
-            """, (address, date, time, phone, device_type, problem))
+                INSERT INTO orders (full_text)
+                VALUES (?)
+            """, (full_text,))
             await db.commit()
             return cursor.lastrowid
 

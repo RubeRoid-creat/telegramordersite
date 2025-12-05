@@ -6,7 +6,6 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from database import Database
 import os
-import re
 
 router = Router()
 db = Database()
@@ -46,29 +45,6 @@ class ReportStates(StatesGroup):
     waiting_refusal_reason = State()
 
 
-def parse_order_data(text: str) -> dict:
-    """Парсинг данных заявки из одного сообщения"""
-    # Формат: Адрес: ..., Дата: ..., Время: ..., Телефон: ..., Техника: ..., Проблема: ...
-    data = {}
-    
-    # Паттерны для извлечения данных
-    patterns = {
-        'address': r'(?:Адрес|адрес)[:\s]+(.+?)(?:\n|$)',
-        'date': r'(?:Дата|дата)[:\s]+(.+?)(?:\n|$)',
-        'time': r'(?:Время|время)[:\s]+(.+?)(?:\n|$)',
-        'phone': r'(?:Телефон|телефон)[:\s]+(.+?)(?:\n|$)',
-        'device_type': r'(?:Техника|техника|Тип техники|тип техники)[:\s]+(.+?)(?:\n|$)',
-        'problem': r'(?:Проблема|проблема)[:\s]+(.+?)(?:\n|$)',
-    }
-    
-    for key, pattern in patterns.items():
-        match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
-        if match:
-            data[key] = match.group(1).strip()
-    
-    return data
-
-
 @router.message(Command("start"))
 async def cmd_start(message: Message):
     """Обработчик команды /start"""
@@ -84,13 +60,7 @@ async def cmd_new_order(message: Message, state: FSMContext):
     """Начало создания новой заявки"""
     await state.set_state(OrderStates.waiting_order_data)
     await message.answer(
-        "Введите данные заявки одним сообщением в формате:\n\n"
-        "Адрес: ул. Примерная, д. 1\n"
-        "Дата: 2024-01-15\n"
-        "Время: 14:00\n"
-        "Телефон: +79001234567\n"
-        "Техника: Холодильник\n"
-        "Проблема: Не включается",
+        "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):",
         reply_markup=get_main_menu()
     )
 
@@ -103,31 +73,15 @@ async def menu_new_order(message: Message, state: FSMContext):
 
 @router.message(OrderStates.waiting_order_data)
 async def process_order_data(message: Message, state: FSMContext):
-    """Обработка данных заявки"""
-    data = parse_order_data(message.text)
-    
-    # Проверяем наличие всех полей
-    required_fields = ['address', 'date', 'time', 'phone', 'device_type', 'problem']
-    missing_fields = [field for field in required_fields if field not in data]
-    
-    if missing_fields:
-        await message.answer(
-            f"Не все поля заполнены. Отсутствуют: {', '.join(missing_fields)}\n\n"
-            "Пожалуйста, введите данные в правильном формате."
-        )
+    """Обработка данных заявки - просто сохраняем текст сообщения"""
+    if not message.text:
+        await message.answer("Пожалуйста, отправьте текстовое сообщение.")
         return
     
-    # Сохраняем данные и создаем заявку
-    order_id = await db.create_order(
-        address=data['address'],
-        date=data['date'],
-        time=data['time'],
-        phone=data['phone'],
-        device_type=data['device_type'],
-        problem=data['problem']
-    )
+    # Сохраняем полный текст сообщения как заявку
+    order_id = await db.create_order(full_text=message.text)
     
-    await state.update_data(order_id=order_id, order_data=data)
+    await state.update_data(order_id=order_id)
     await state.set_state(OrderStates.waiting_chat_selection)
     
     # Получаем список чатов мастеров
@@ -223,16 +177,20 @@ async def send_order_to_chats(callback: CallbackQuery, state: FSMContext, bot: B
         await callback.answer("Заявка не найдена!", show_alert=True)
         return
     
-    # Формируем текст заявки
-    order_text = (
-        f"📋 Новая заявка #{order_id}\n\n"
-        f"📍 Адрес: {order['address']}\n"
-        f"📅 Дата: {order['date']}\n"
-        f"🕐 Время: {order['time']}\n"
-        f"📞 Телефон: {order['phone']}\n"
-        f"🔧 Тип техники: {order['device_type']}\n"
-        f"❓ Проблема: {order['problem']}\n"
-    )
+    # Формируем текст заявки из полного текста
+    full_text = order.get('full_text', '')
+    if not full_text:
+        # Для старых заявок без full_text формируем из отдельных полей
+        full_text = (
+            f"📍 Адрес: {order.get('address', '')}\n"
+            f"📅 Дата: {order.get('date', '')}\n"
+            f"🕐 Время: {order.get('time', '')}\n"
+            f"📞 Телефон: {order.get('phone', '')}\n"
+            f"🔧 Тип техники: {order.get('device_type', '')}\n"
+            f"❓ Проблема: {order.get('problem', '')}"
+        )
+    
+    order_text = f"📋 Новая заявка #{order_id}\n\n{full_text}"
     
     # Создаем кнопку "Принял"
     accept_keyboard = InlineKeyboardMarkup(inline_keyboard=[[
@@ -394,18 +352,25 @@ async def view_order(callback: CallbackQuery, state: FSMContext):
         'long_repair': 'Длительный ремонт'
     }.get(order['status'], order['status'])
     
-    order_text = (
-        f"📋 Заявка #{order_id}\n\n"
-        f"📍 Адрес: {order['address']}\n"
-        f"📅 Дата: {order['date']}\n"
-        f"🕐 Время: {order['time']}\n"
-        f"📞 Телефон: {order['phone']}\n"
-        f"🔧 Тип техники: {order['device_type']}\n"
-        f"❓ Проблема: {order['problem']}\n"
-        f"📊 Статус: {status_text}\n"
-    )
+    # Формируем текст заявки
+    full_text = order.get('full_text', '')
+    if full_text:
+        # Используем полный текст заявки
+        order_text = f"📋 Заявка #{order_id}\n\n{full_text}\n\n📊 Статус: {status_text}\n"
+    else:
+        # Для старых заявок без full_text формируем из отдельных полей
+        order_text = (
+            f"📋 Заявка #{order_id}\n\n"
+            f"📍 Адрес: {order.get('address', '')}\n"
+            f"📅 Дата: {order.get('date', '')}\n"
+            f"🕐 Время: {order.get('time', '')}\n"
+            f"📞 Телефон: {order.get('phone', '')}\n"
+            f"🔧 Тип техники: {order.get('device_type', '')}\n"
+            f"❓ Проблема: {order.get('problem', '')}\n"
+            f"📊 Статус: {status_text}\n"
+        )
     
-    if order['master_username']:
+    if order.get('master_username'):
         order_text += f"👤 Мастер: @{order['master_username']}\n"
     
     # Меню управления заявкой
@@ -637,10 +602,19 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
     if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         order = await db.get_order(order_id)
         if order:
+            # Получаем адрес из заявки или используем первые строки текста
+            full_text = order.get('full_text', '')
+            address = order.get('address', '')
+            if not address and full_text:
+                # Берем первые 50 символов текста как адрес
+                address = full_text[:50] + ('...' if len(full_text) > 50 else '')
+            elif not address:
+                address = 'Не указан'
+            
             notification = (
                 f"✅ Заявка #{order_id} принята мастером\n"
                 f"👤 Мастер: @{callback.from_user.username or 'не указан'}\n"
-                f"📍 Адрес: {order['address']}"
+                f"📍 {address}"
             )
             try:
                 await bot.send_message(chat_id=MAIN_GROUP_ID, text=notification)
