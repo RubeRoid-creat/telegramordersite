@@ -121,11 +121,12 @@ async def cmd_cancel(message: Message, state: FSMContext):
 # Обработчик состояния создания заявки - регистрируем ПЕРЕД ВСЕМИ остальными обработчиками сообщений
 # Важно: этот обработчик должен быть зарегистрирован ДО обработчиков кнопок меню
 # Используем более явный фильтр для гарантии срабатывания
+# ПРИОРИТЕТ: Этот обработчик должен срабатывать ПЕРВЫМ для сообщений в состоянии waiting_order_data
 @router.message(
     StateFilter(OrderStates.waiting_order_data),
-    F.text.as_("text_content")  # Только текстовые сообщения, сохраняем в переменную
+    F.text  # Только текстовые сообщения
 )
-async def process_order_data(message: Message, state: FSMContext, text_content: str):
+async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
     # Дополнительная проверка состояния для отладки
     current_state = await state.get_state()
