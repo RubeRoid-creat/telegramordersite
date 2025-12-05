@@ -103,9 +103,20 @@ class ReportStates(StatesGroup):
     waiting_refusal_reason = State()
 
 
-# Обработчик состояния создания заявки - регистрируем ПЕРЕД ВСЕМИ остальными обработчиками сообщений
-# КРИТИЧЕСКИ ВАЖНО: Этот обработчик должен быть зарегистрирован ПЕРВЫМ, даже перед командами
-# ПРИОРИТЕТ: Этот обработчик должен срабатывать ПЕРВЫМ для сообщений в состоянии waiting_order_data
+# Обработчик команды /cancel - должен быть ПЕРВЫМ, чтобы команды обрабатывались до состояний
+@router.message(Command("cancel"))
+async def cmd_cancel(message: Message, state: FSMContext):
+    """Отмена текущей операции"""
+    current_state = await state.get_state()
+    if current_state:
+        await state.clear()
+        await message.answer("Операция отменена.", reply_markup=get_main_menu())
+    else:
+        await message.answer("Нет активной операции для отмены.", reply_markup=get_main_menu())
+
+
+# Обработчик состояния создания заявки - регистрируем ПОСЛЕ команд
+# ПРИОРИТЕТ: Этот обработчик срабатывает для сообщений в состоянии waiting_order_data
 @router.message(
     StateFilter(OrderStates.waiting_order_data),
     F.text  # Только текстовые сообщения
@@ -118,6 +129,14 @@ async def process_order_data(message: Message, state: FSMContext):
     print(f"DEBUG: текущее состояние: {current_state}")
     print(f"DEBUG: текст: {message.text}")
     print(f"DEBUG: chat_id: {message.chat.id}")
+    
+    # Игнорируем команды (сообщения, начинающиеся с /)
+    if message.text and message.text.startswith('/'):
+        await message.answer(
+            "Пожалуйста, отправьте текст заявки, а не команду.\n\n"
+            "Используйте /cancel для отмены создания заявки."
+        )
+        return
     
     # Игнорируем нажатия кнопок меню в состоянии ожидания данных
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
@@ -188,17 +207,6 @@ async def process_order_data(message: Message, state: FSMContext):
         "Выберите чаты для отправки:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
     )
-
-
-@router.message(Command("cancel"))
-async def cmd_cancel(message: Message, state: FSMContext):
-    """Отмена текущей операции"""
-    current_state = await state.get_state()
-    if current_state:
-        await state.clear()
-        await message.answer("Операция отменена.", reply_markup=get_main_menu())
-    else:
-        await message.answer("Нет активной операции для отмены.", reply_markup=get_main_menu())
 
 
 @router.message(Command("new_order"))
