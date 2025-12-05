@@ -937,56 +937,39 @@ async def menu_my_orders(message: Message, state: FSMContext):
 
 
 # Обработчик состояния создания заявки - регистрируем ПОСЛЕ всех обработчиков кнопок меню
-# Используем проверку состояния внутри обработчика для надежности
-@router.message(F.text)  # Только текстовые сообщения
+# Используем StateFilter и дополнительную проверку для надежности
+@router.message(
+    StateFilter(OrderStates.waiting_order_data),
+    F.text  # Только текстовые сообщения
+)
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
     print(f"DEBUG: process_order_data - обработчик вызван для текста: {message.text}")
     
-    # Проверяем состояние вручную
+    # Дополнительная проверка состояния для отладки
     current_state = await state.get_state()
     expected_state = OrderStates.waiting_order_data
-    
-    print(f"DEBUG: process_order_data - current_state={current_state}, type={type(current_state)}")
-    print(f"DEBUG: process_order_data - expected_state={expected_state}, type={type(expected_state)}")
-    
-    # В aiogram состояние сохраняется как строка "GroupName:state_name"
-    # Получаем ключ ожидаемого состояния из объекта State
     expected_state_key = f"{expected_state.group}:{expected_state.state}"
     
-    # Получаем ключ текущего состояния
-    # current_state может быть строкой "OrderStates:waiting_order_data" или объектом State
-    if current_state:
-        if isinstance(current_state, str):
-            # Если это строка, используем её напрямую
-            current_state_key = current_state
-        else:
-            # Если это объект State, получаем его ключ
-            try:
-                current_state_key = f"{current_state.group}:{current_state.state}"
-            except AttributeError:
-                # Если нет атрибутов, извлекаем из строкового представления
-                state_str = str(current_state)
-                if "State '" in state_str and "'>" in state_str:
-                    current_state_key = state_str.split("State '")[1].split("'>")[0]
-                else:
-                    current_state_key = str(current_state)
-    else:
-        current_state_key = None
-    
-    # Сравниваем ключи состояний (это основной способ проверки)
-    state_matches = current_state_key == expected_state_key
-    
-    # Дополнительная проверка: прямое сравнение объектов
-    if not state_matches and current_state == expected_state:
-        state_matches = True
-    
-    print(f"DEBUG: process_order_data - current_state_key={current_state_key}")
+    print(f"DEBUG: process_order_data - current_state={current_state}, type={type(current_state)}")
     print(f"DEBUG: process_order_data - expected_state_key={expected_state_key}")
+    
+    # Проверяем состояние еще раз для уверенности
+    # В aiogram состояние сохраняется как строка "OrderStates:waiting_order_data"
+    if isinstance(current_state, str):
+        state_matches = current_state == expected_state_key
+    else:
+        # Если это объект, сравниваем через ключи
+        try:
+            current_state_key = f"{current_state.group}:{current_state.state}"
+            state_matches = current_state_key == expected_state_key
+        except AttributeError:
+            state_matches = current_state == expected_state
+    
     print(f"DEBUG: process_order_data - state_matches={state_matches}")
     
     if not state_matches:
-        print(f"DEBUG: process_order_data - состояние не совпадает, пропускаем")
+        print(f"DEBUG: process_order_data - ВНИМАНИЕ! StateFilter пропустил, но состояние не совпадает!")
         return  # Не наше состояние, пропускаем обработку
     
     print(f"DEBUG: process_order_data вызван!")
