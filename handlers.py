@@ -130,7 +130,20 @@ async def cmd_new_order(message: Message, state: FSMContext):
     )
 
 
-@router.message(F.text == "➕ Создать новую заявку")
+@router.message(
+    F.text == "➕ Создать новую заявку",
+    ~StateFilter(ReportStates.waiting_completed_total),
+    ~StateFilter(ReportStates.waiting_completed_cost),
+    ~StateFilter(ReportStates.waiting_long_agreed_amount),
+    ~StateFilter(ReportStates.waiting_long_description),
+    ~StateFilter(ReportStates.waiting_long_close_date),
+    ~StateFilter(ReportStates.waiting_long_close_time),
+    ~StateFilter(ReportStates.waiting_cancel_reason),
+    ~StateFilter(ReportStates.waiting_refusal_reason),
+    ~StateFilter(ReportStates.waiting_order_id),
+    ~StateFilter(OrderStates.waiting_order_data),
+    ~StateFilter(OrderStates.waiting_chat_selection)
+)
 async def menu_new_order(message: Message, state: FSMContext):
     """Обработчик кнопки меню - создать новую заявку"""
     # Игнорируем команды из основной группы
@@ -147,11 +160,6 @@ async def menu_new_order(message: Message, state: FSMContext):
         )
         return
     
-    # Проверяем, не находимся ли мы уже в процессе создания заявки
-    current_state = await state.get_state()
-    if current_state == OrderStates.waiting_order_data:
-        # Если уже ждем данные, игнорируем повторное нажатие
-        return
     await cmd_new_order(message, state)
 
 
@@ -755,16 +763,24 @@ async def cmd_orders(message: Message):
     await message.answer(text, reply_markup=keyboard)
 
 
-@router.message(F.text == "📋 Список заявок")
+@router.message(
+    F.text == "📋 Список заявок",
+    ~StateFilter(ReportStates.waiting_completed_total),
+    ~StateFilter(ReportStates.waiting_completed_cost),
+    ~StateFilter(ReportStates.waiting_long_agreed_amount),
+    ~StateFilter(ReportStates.waiting_long_description),
+    ~StateFilter(ReportStates.waiting_long_close_date),
+    ~StateFilter(ReportStates.waiting_long_close_time),
+    ~StateFilter(ReportStates.waiting_cancel_reason),
+    ~StateFilter(ReportStates.waiting_refusal_reason),
+    ~StateFilter(ReportStates.waiting_order_id),
+    ~StateFilter(OrderStates.waiting_order_data),
+    ~StateFilter(OrderStates.waiting_chat_selection)
+)
 async def menu_orders(message: Message, state: FSMContext):
     """Обработчик кнопки меню - список заявок"""
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
-        return
-    
-    # Если пользователь в состоянии создания отчета, игнорируем кнопку
-    current_state = await state.get_state()
-    if current_state and current_state.startswith("ReportStates"):
         return
     
     # Если это мастер, перенаправляем на "Мои заявки"
