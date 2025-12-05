@@ -88,16 +88,6 @@ class ReportStates(StatesGroup):
     waiting_refusal_reason = State()
 
 
-# Универсальный обработчик для отладки - регистрируем в самом начале
-@router.message()
-async def debug_all_messages(message: Message, state: FSMContext):
-    """Отладочный обработчик для всех сообщений"""
-    current_state = await state.get_state()
-    print(f"DEBUG: Получено сообщение - текст: {message.text}, состояние: {current_state}, chat_id: {message.chat.id}")
-    # Не обрабатываем, просто логируем - другие обработчики обработают
-    return
-
-
 @router.message(Command("start"))
 async def cmd_start(message: Message, state: FSMContext):
     """Обработчик команды /start"""
