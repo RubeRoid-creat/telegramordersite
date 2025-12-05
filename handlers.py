@@ -952,25 +952,10 @@ async def process_order_data(message: Message, state: FSMContext):
     
     # В aiogram состояние сохраняется как строка "GroupName:state_name"
     # Получаем ключ ожидаемого состояния из объекта State
-    # Используем правильный способ получения ключа
-    try:
-        # Пробуем получить ключ через атрибуты group и state
-        expected_state_key = f"{expected_state.group}:{expected_state.state}"
-    except (AttributeError, TypeError):
-        # Если нет атрибутов, используем метод resolve() или строковое представление
-        try:
-            # Пробуем использовать resolve() если доступен
-            resolved = expected_state.resolve()
-            expected_state_key = resolved if isinstance(resolved, str) else str(resolved)
-        except (AttributeError, TypeError):
-            # В крайнем случае используем строковое представление и извлекаем ключ
-            state_str = str(expected_state)
-            if "State '" in state_str and "'>" in state_str:
-                expected_state_key = state_str.split("State '")[1].split("'>")[0]
-            else:
-                expected_state_key = state_str
+    expected_state_key = f"{expected_state.group}:{expected_state.state}"
     
     # Получаем ключ текущего состояния
+    # current_state может быть строкой "OrderStates:waiting_order_data" или объектом State
     if current_state:
         if isinstance(current_state, str):
             # Если это строка, используем её напрямую
@@ -989,10 +974,10 @@ async def process_order_data(message: Message, state: FSMContext):
     else:
         current_state_key = None
     
-    # Сравниваем ключи состояний
+    # Сравниваем ключи состояний (это основной способ проверки)
     state_matches = current_state_key == expected_state_key
     
-    # Дополнительная проверка: прямое сравнение объектов (на случай если они совпадают)
+    # Дополнительная проверка: прямое сравнение объектов
     if not state_matches and current_state == expected_state:
         state_matches = True
     
