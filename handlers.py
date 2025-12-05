@@ -41,8 +41,8 @@ async def get_master_menu() -> ReplyKeyboardMarkup:
     """Создание меню для мастера"""
     keyboard = [
         [KeyboardButton(text="📋 Мои заявки")],
-        [KeyboardButton(text="➕ Создать новую заявку")],
-        [KeyboardButton(text="📋 Список заявок")]
+        [KeyboardButton(text="✔️ Завершенные заявки")],
+        [KeyboardButton(text="⏳ Заявки на длительном ремонте")]
     ]
     return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True)
 
@@ -88,6 +88,20 @@ async def cmd_cancel(message: Message, state: FSMContext):
 @router.message(Command("new_order"))
 async def cmd_new_order(message: Message, state: FSMContext):
     """Начало создания новой заявки"""
+    # Игнорируем команды из основной группы
+    if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
+        return
+    
+    # Мастера не могут создавать заявки
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    if is_master:
+        await message.answer(
+            "Мастера не могут создавать заявки. Используйте меню '📋 Мои заявки' для работы с заявками.",
+            reply_markup=await get_master_menu()
+        )
+        return
+    
     await state.set_state(OrderStates.waiting_order_data)
     await message.answer(
         "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):",
@@ -347,6 +361,14 @@ async def menu_orders(message: Message):
     # Игнорируем команды из основной группы
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
         return
+    
+    # Если это мастер, перенаправляем на "Мои заявки"
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    if is_master:
+        await menu_my_orders(message)
+        return
+    
     await cmd_orders(message)
 
 
@@ -370,14 +392,33 @@ async def menu_long_repair_orders(message: Message):
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
         return
     
-    orders = await db.get_all_orders(status="long_repair")
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
     
-    if not orders:
-        await message.answer("Нет заявок на длительном ремонте.", reply_markup=get_main_menu())
-        return
-    
-    text, keyboard = format_orders_list(orders, "⏳ Заявки на длительном ремонте")
-    await message.answer(text, reply_markup=keyboard)
+    if is_master:
+        # Для мастера показываем только его заявки на длительном ремонте
+        all_master_orders = await db.get_master_orders(chat_id)
+        orders = [o for o in all_master_orders if o.get('status') == 'long_repair']
+        
+        if not orders:
+            await message.answer(
+                "У вас нет заявок на длительном ремонте.",
+                reply_markup=await get_master_menu()
+            )
+            return
+        
+        text, keyboard = format_orders_list(orders, "⏳ Заявки на длительном ремонте")
+        await message.answer(text, reply_markup=keyboard)
+    else:
+        # Для обычных пользователей показываем все заявки на длительном ремонте
+        orders = await db.get_all_orders(status="long_repair")
+        
+        if not orders:
+            await message.answer("Нет заявок на длительном ремонте.", reply_markup=get_main_menu())
+            return
+        
+        text, keyboard = format_orders_list(orders, "⏳ Заявки на длительном ремонте")
+        await message.answer(text, reply_markup=keyboard)
 
 
 @router.message(F.text == "👥 Список мастеров")
