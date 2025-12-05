@@ -5,7 +5,11 @@ from aiogram.filters import Command, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from database import Database
+from dotenv import load_dotenv
 import os
+
+# Загружаем переменные окружения ПЕРЕД их использованием
+load_dotenv()
 
 router = Router()
 db = Database()
@@ -13,10 +17,16 @@ db = Database()
 # Получаем ID основной группы
 _main_group_id = os.getenv("MAIN_GROUP_ID", "0")
 try:
-    MAIN_GROUP_ID = int(_main_group_id) if _main_group_id and _main_group_id != "0" else 0
-except (ValueError, TypeError):
+    # Убираем пробелы и проверяем значение
+    _main_group_id = _main_group_id.strip() if _main_group_id else "0"
+    if _main_group_id and _main_group_id != "0":
+        MAIN_GROUP_ID = int(_main_group_id)
+    else:
+        MAIN_GROUP_ID = 0
+except (ValueError, TypeError) as e:
     MAIN_GROUP_ID = 0
     print(f"⚠️ Предупреждение: MAIN_GROUP_ID не установлен или имеет неверное значение: {_main_group_id}")
+    print(f"   Ошибка: {e}")
 
 if MAIN_GROUP_ID:
     print(f"✅ MAIN_GROUP_ID установлен: {MAIN_GROUP_ID}")
