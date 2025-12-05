@@ -115,132 +115,8 @@ async def cmd_cancel(message: Message, state: FSMContext):
         await message.answer("Нет активной операции для отмены.", reply_markup=get_main_menu())
 
 
-# Обработчик состояния создания заявки - регистрируем ПОСЛЕ команд
-# Используем проверку состояния внутри обработчика для надежности
-@router.message(F.text)  # Только текстовые сообщения
-async def process_order_data(message: Message, state: FSMContext):
-    """Обработка данных заявки - просто сохраняем текст сообщения"""
-    # Проверяем состояние вручную
-    current_state = await state.get_state()
-    expected_state = OrderStates.waiting_order_data
-    
-    # Получаем ключи состояний для сравнения
-    # В aiogram состояние сохраняется как строка "GroupName:state_name"
-    if current_state:
-        # Если current_state - это строка, используем её напрямую
-        if isinstance(current_state, str):
-            current_state_key = current_state
-        else:
-            # Если это объект State, получаем его ключ через атрибуты
-            try:
-                current_state_key = f"{current_state.group}:{current_state.state}"
-            except AttributeError:
-                # Если нет атрибутов, используем строковое представление
-                current_state_key = str(current_state)
-    else:
-        current_state_key = None
-    
-    # Получаем ключ ожидаемого состояния
-    try:
-        expected_state_key = f"{expected_state.group}:{expected_state.state}"
-    except AttributeError:
-        expected_state_key = str(expected_state)
-    
-    # Проверяем, совпадает ли состояние
-    # Сравниваем и как объекты, и как ключи
-    state_matches = (
-        current_state == expected_state or  # Прямое сравнение объектов
-        current_state_key == expected_state_key  # Сравнение ключей
-    )
-    
-    if not state_matches:
-        return  # Не наше состояние, пропускаем обработку
-    
-    print(f"DEBUG: process_order_data вызван!")
-    print(f"DEBUG: текущее состояние: {current_state} (ключ: {current_state_key})")
-    print(f"DEBUG: ожидаемое состояние: {expected_state} (ключ: {expected_state_key})")
-    print(f"DEBUG: состояния совпадают: {state_matches}")
-    print(f"DEBUG: текст: {message.text}")
-    print(f"DEBUG: chat_id: {message.chat.id}")
-    
-    # Игнорируем команды (сообщения, начинающиеся с /)
-    if message.text and message.text.startswith('/'):
-        print(f"DEBUG: Игнорируем команду: {message.text}")
-        await message.answer(
-            "Пожалуйста, отправьте текст заявки, а не команду.\n\n"
-            "Используйте /cancel для отмены создания заявки."
-        )
-        return
-    
-    # Игнорируем нажатия кнопок меню в состоянии ожидания данных
-    menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
-                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
-    if message.text in menu_buttons:
-        await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
-        return
-    
-    if not message.text:
-        await message.answer("Пожалуйста, отправьте текстовое сообщение.")
-        return
-    
-    # Сохраняем полный текст сообщения как заявку
-    try:
-        print(f"DEBUG: Создаю заявку с текстом: {message.text}")
-        order_id = await db.create_order(full_text=message.text)
-        print(f"DEBUG: Заявка создана, ID: {order_id}")
-    except Exception as e:
-        print(f"Ошибка создания заявки: {e}")
-        import traceback
-        traceback.print_exc()
-        await message.answer("Произошла ошибка при создании заявки. Попробуйте еще раз.")
-        return
-    
-    await state.update_data(order_id=order_id)
-    await state.set_state(OrderStates.waiting_chat_selection)
-    
-    # Получаем список чатов мастеров
-    master_chats = await db.get_master_chats()
-    
-    if not master_chats:
-        await message.answer(
-            f"✅ Заявка #{order_id} создана!\n\n"
-            "Нет доступных чатов мастеров. Добавьте чаты через /add_master, "
-            "затем используйте /orders для отправки заявки.",
-            reply_markup=get_main_menu()
-        )
-        await state.clear()
-        return
-    
-    # Создаем клавиатуру с выбором чатов
-    keyboard = []
-    for chat in master_chats:
-        chat_name = chat.get('master_name', f"Чат {chat['chat_id']}")
-        keyboard.append([
-            InlineKeyboardButton(
-                text=chat_name,
-                callback_data=f"select_chat_{chat['chat_id']}"
-            )
-        ])
-    
-    keyboard.append([
-        InlineKeyboardButton(
-            text="Отправить во все чаты",
-            callback_data="select_chat_all"
-        )
-    ])
-    
-    keyboard.append([
-        InlineKeyboardButton(
-            text="Сохранить без отправки",
-            callback_data="save_without_send"
-        )
-    ])
-    
-    await message.answer(
-        f"✅ Заявка #{order_id} создана!\n\n"
-        "Выберите чаты для отправки:",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
-    )
+# Обработчик состояния создания заявки перемещен после обработчиков кнопок меню
+# (см. ниже после обработчика menu_my_orders)
 
 
 @router.message(Command("new_order"))
@@ -1050,6 +926,134 @@ async def menu_my_orders(message: Message, state: FSMContext):
     
     await message.answer(
         f"📋 Мои заявки (показано {len(orders[:10])} из {len(orders)}):",
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
+    )
+
+
+# Обработчик состояния создания заявки - регистрируем ПОСЛЕ всех обработчиков кнопок меню
+# Используем проверку состояния внутри обработчика для надежности
+@router.message(F.text)  # Только текстовые сообщения
+async def process_order_data(message: Message, state: FSMContext):
+    """Обработка данных заявки - просто сохраняем текст сообщения"""
+    # Проверяем состояние вручную
+    current_state = await state.get_state()
+    expected_state = OrderStates.waiting_order_data
+    
+    # Получаем ключи состояний для сравнения
+    # В aiogram состояние сохраняется как строка "GroupName:state_name"
+    if current_state:
+        # Если current_state - это строка, используем её напрямую
+        if isinstance(current_state, str):
+            current_state_key = current_state
+        else:
+            # Если это объект State, получаем его ключ через атрибуты
+            try:
+                current_state_key = f"{current_state.group}:{current_state.state}"
+            except AttributeError:
+                # Если нет атрибутов, используем строковое представление
+                current_state_key = str(current_state)
+    else:
+        current_state_key = None
+    
+    # Получаем ключ ожидаемого состояния
+    try:
+        expected_state_key = f"{expected_state.group}:{expected_state.state}"
+    except AttributeError:
+        expected_state_key = str(expected_state)
+    
+    # Проверяем, совпадает ли состояние
+    # Сравниваем и как объекты, и как ключи
+    state_matches = (
+        current_state == expected_state or  # Прямое сравнение объектов
+        current_state_key == expected_state_key  # Сравнение ключей
+    )
+    
+    if not state_matches:
+        return  # Не наше состояние, пропускаем обработку
+    
+    print(f"DEBUG: process_order_data вызван!")
+    print(f"DEBUG: текущее состояние: {current_state} (ключ: {current_state_key})")
+    print(f"DEBUG: ожидаемое состояние: {expected_state} (ключ: {expected_state_key})")
+    print(f"DEBUG: состояния совпадают: {state_matches}")
+    print(f"DEBUG: текст: {message.text}")
+    print(f"DEBUG: chat_id: {message.chat.id}")
+    
+    # Игнорируем команды (сообщения, начинающиеся с /)
+    if message.text and message.text.startswith('/'):
+        print(f"DEBUG: Игнорируем команду: {message.text}")
+        await message.answer(
+            "Пожалуйста, отправьте текст заявки, а не команду.\n\n"
+            "Используйте /cancel для отмены создания заявки."
+        )
+        return
+    
+    # Игнорируем нажатия кнопок меню в состоянии ожидания данных
+    menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
+                    "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
+    if message.text in menu_buttons:
+        await message.answer("Пожалуйста, отправьте текст заявки или используйте /cancel для отмены.")
+        return
+    
+    if not message.text:
+        await message.answer("Пожалуйста, отправьте текстовое сообщение.")
+        return
+    
+    # Сохраняем полный текст сообщения как заявку
+    try:
+        print(f"DEBUG: Создаю заявку с текстом: {message.text}")
+        order_id = await db.create_order(full_text=message.text)
+        print(f"DEBUG: Заявка создана, ID: {order_id}")
+    except Exception as e:
+        print(f"Ошибка создания заявки: {e}")
+        import traceback
+        traceback.print_exc()
+        await message.answer("Произошла ошибка при создании заявки. Попробуйте еще раз.")
+        return
+    
+    await state.update_data(order_id=order_id)
+    await state.set_state(OrderStates.waiting_chat_selection)
+    
+    # Получаем список чатов мастеров
+    master_chats = await db.get_master_chats()
+    
+    if not master_chats:
+        await message.answer(
+            f"✅ Заявка #{order_id} создана!\n\n"
+            "Нет доступных чатов мастеров. Добавьте чаты через /add_master, "
+            "затем используйте /orders для отправки заявки.",
+            reply_markup=get_main_menu()
+        )
+        await state.clear()
+        return
+    
+    # Создаем клавиатуру с выбором чатов
+    keyboard = []
+    for chat in master_chats:
+        chat_name = chat.get('master_name', f"Чат {chat['chat_id']}")
+        keyboard.append([
+            InlineKeyboardButton(
+                text=chat_name,
+                callback_data=f"select_chat_{chat['chat_id']}"
+            )
+        ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="Отправить во все чаты",
+            callback_data="select_chat_all"
+        )
+    ])
+    
+    keyboard.append([
+        InlineKeyboardButton(
+            text="Сохранить без отправки",
+            callback_data="save_without_send"
+        )
+    ])
+    
+    await message.answer(
+        f"✅ Заявка #{order_id} создана!\n\n"
+        "Выберите чаты для отправки:",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
     )
 
