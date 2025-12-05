@@ -88,39 +88,8 @@ class ReportStates(StatesGroup):
     waiting_refusal_reason = State()
 
 
-@router.message(Command("start"))
-async def cmd_start(message: Message, state: FSMContext):
-    """Обработчик команды /start"""
-    await state.clear()  # Сбрасываем состояние при старте
-    
-    # Определяем, какое меню показывать
-    chat_id = message.chat.id
-    is_master = await db.is_master_chat(chat_id)
-    
-    if is_master:
-        await message.answer(
-            "Добро пожаловать!\n\n"
-            "Используйте меню внизу для навигации.",
-            reply_markup=await get_master_menu()
-        )
-    else:
-        await message.answer(
-            "Добро пожаловать!\n\n"
-            "Используйте меню внизу для навигации.",
-            reply_markup=get_main_menu()
-        )
-
-
-@router.message(Command("cancel"))
-async def cmd_cancel(message: Message, state: FSMContext):
-    """Отмена текущей операции"""
-    await state.clear()
-    await message.answer("Операция отменена.", reply_markup=get_main_menu())
-
-
 # Обработчик состояния создания заявки - регистрируем ПЕРЕД ВСЕМИ остальными обработчиками сообщений
-# Важно: этот обработчик должен быть зарегистрирован ДО обработчиков кнопок меню
-# Используем более явный фильтр для гарантии срабатывания
+# КРИТИЧЕСКИ ВАЖНО: Этот обработчик должен быть зарегистрирован ПЕРВЫМ, даже перед командами
 # ПРИОРИТЕТ: Этот обработчик должен срабатывать ПЕРВЫМ для сообщений в состоянии waiting_order_data
 @router.message(
     StateFilter(OrderStates.waiting_order_data),
