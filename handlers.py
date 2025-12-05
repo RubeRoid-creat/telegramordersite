@@ -116,6 +116,16 @@ async def menu_new_order(message: Message, state: FSMContext):
     if MAIN_GROUP_ID and message.chat.id == MAIN_GROUP_ID:
         return
     
+    # Мастера не могут создавать заявки
+    chat_id = message.chat.id
+    is_master = await db.is_master_chat(chat_id)
+    if is_master:
+        await message.answer(
+            "Мастера не могут создавать заявки. Используйте меню '📋 Мои заявки' для работы с заявками.",
+            reply_markup=await get_master_menu()
+        )
+        return
+    
     # Проверяем, не находимся ли мы уже в процессе создания заявки
     current_state = await state.get_state()
     if current_state == OrderStates.waiting_order_data:
