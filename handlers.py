@@ -1,6 +1,6 @@
 """Обработчики команд и сообщений бота"""
 from aiogram import Router, F, Bot
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, ReplyKeyboardMarkup, KeyboardButton
 from aiogram.filters import Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -12,6 +12,18 @@ router = Router()
 db = Database()
 
 MAIN_GROUP_ID = int(os.getenv("MAIN_GROUP_ID", "0"))
+
+
+def get_main_menu() -> ReplyKeyboardMarkup:
+    """Создание главного меню"""
+    keyboard = [
+        [KeyboardButton(text="📋 Список заявок")],
+        [KeyboardButton(text="➕ Создать новую заявку")],
+        [KeyboardButton(text="✔️ Завершенные заявки")],
+        [KeyboardButton(text="⏳ Заявки на длительном ремонте")],
+        [KeyboardButton(text="👥 Список мастеров")]
+    ]
+    return ReplyKeyboardMarkup(keyboard=keyboard, resize_keyboard=True)
 
 
 class OrderStates(StatesGroup):
@@ -62,10 +74,8 @@ async def cmd_start(message: Message):
     """Обработчик команды /start"""
     await message.answer(
         "Добро пожаловать!\n\n"
-        "Команды:\n"
-        "/new_order - создать новую заявку\n"
-        "/orders - список заявок\n"
-        "/add_master - добавить чат мастера"
+        "Используйте меню внизу для навигации.",
+        reply_markup=get_main_menu()
     )
 
 
@@ -80,8 +90,15 @@ async def cmd_new_order(message: Message, state: FSMContext):
         "Время: 14:00\n"
         "Телефон: +79001234567\n"
         "Техника: Холодильник\n"
-        "Проблема: Не включается"
+        "Проблема: Не включается",
+        reply_markup=get_main_menu()
     )
+
+
+@router.message(F.text == "➕ Создать новую заявку")
+async def menu_new_order(message: Message, state: FSMContext):
+    """Обработчик кнопки меню - создать новую заявку"""
+    await cmd_new_order(message, state)
 
 
 @router.message(OrderStates.waiting_order_data)
@@ -120,7 +137,8 @@ async def process_order_data(message: Message, state: FSMContext):
         await message.answer(
             f"✅ Заявка #{order_id} создана!\n\n"
             "Нет доступных чатов мастеров. Добавьте чаты через /add_master, "
-            "затем используйте /orders для отправки заявки."
+            "затем используйте /orders для отправки заявки.",
+            reply_markup=get_main_menu()
         )
         await state.clear()
         return
@@ -248,17 +266,22 @@ async def send_order_to_chats(callback: CallbackQuery, state: FSMContext, bot: B
             print(f"Ошибка отправки в основную группу: {e}")
     
     await callback.message.edit_text(f"✅ Заявка #{order_id} отправлена в {sent_count} чат(ов)!")
+    # Отправляем сообщение с меню в личный чат пользователя
+    try:
+        await bot.send_message(
+            chat_id=callback.from_user.id,
+            text="Используйте меню для дальнейшей работы:",
+            reply_markup=get_main_menu()
+        )
+    except:
+        pass
     await state.clear()
 
 
-@router.message(Command("orders"))
-async def cmd_orders(message: Message):
-    """Показать список заявок"""
-    orders = await db.get_all_orders()
-    
+def format_orders_list(orders: list, title: str) -> tuple:
+    """Форматирование списка заявок для отображения"""
     if not orders:
-        await message.answer("Нет заявок.")
-        return
+        return None, None
     
     # Показываем последние 10 заявок
     recent_orders = orders[:10]
@@ -281,10 +304,75 @@ async def cmd_orders(message: Message):
             )
         ])
     
-    await message.answer(
-        f"📋 Список заявок (показано {len(recent_orders)} из {len(orders)}):",
-        reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
-    )
+    text = f"{title} (показано {len(recent_orders)} из {len(orders)}):"
+    return text, InlineKeyboardMarkup(inline_keyboard=keyboard)
+
+
+@router.message(Command("orders"))
+async def cmd_orders(message: Message):
+    """Показать список заявок"""
+    orders = await db.get_all_orders()
+    
+    if not orders:
+        await message.answer("Нет заявок.", reply_markup=get_main_menu())
+        return
+    
+    text, keyboard = format_orders_list(orders, "📋 Список заявок")
+    await message.answer(text, reply_markup=keyboard)
+
+
+@router.message(F.text == "📋 Список заявок")
+async def menu_orders(message: Message):
+    """Обработчик кнопки меню - список заявок"""
+    await cmd_orders(message)
+
+
+@router.message(F.text == "✔️ Завершенные заявки")
+async def menu_completed_orders(message: Message):
+    """Обработчик кнопки меню - завершенные заявки"""
+    orders = await db.get_all_orders(status="completed")
+    
+    if not orders:
+        await message.answer("Нет завершенных заявок.", reply_markup=get_main_menu())
+        return
+    
+    text, keyboard = format_orders_list(orders, "✔️ Завершенные заявки")
+    await message.answer(text, reply_markup=keyboard)
+
+
+@router.message(F.text == "⏳ Заявки на длительном ремонте")
+async def menu_long_repair_orders(message: Message):
+    """Обработчик кнопки меню - заявки на длительном ремонте"""
+    orders = await db.get_all_orders(status="long_repair")
+    
+    if not orders:
+        await message.answer("Нет заявок на длительном ремонте.", reply_markup=get_main_menu())
+        return
+    
+    text, keyboard = format_orders_list(orders, "⏳ Заявки на длительном ремонте")
+    await message.answer(text, reply_markup=keyboard)
+
+
+@router.message(F.text == "👥 Список мастеров")
+async def menu_masters(message: Message):
+    """Обработчик кнопки меню - список мастеров"""
+    master_chats = await db.get_master_chats()
+    
+    if not master_chats:
+        await message.answer(
+            "Нет добавленных мастеров.\n\n"
+            "Используйте /add_master в чате мастера для добавления.",
+            reply_markup=get_main_menu()
+        )
+        return
+    
+    masters_text = "👥 Список мастеров:\n\n"
+    for i, chat in enumerate(master_chats, 1):
+        chat_name = chat.get('master_name', f"Чат {chat['chat_id']}")
+        status = "✅ Активен" if chat.get('is_active', 1) else "❌ Неактивен"
+        masters_text += f"{i}. {chat_name}\n   ID: {chat['chat_id']}\n   {status}\n\n"
+    
+    await message.answer(masters_text, reply_markup=get_main_menu())
 
 
 @router.callback_query(F.data.startswith("view_order_"))
@@ -670,7 +758,10 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
             except Exception as e:
                 print(f"Ошибка отправки отчета: {e}")
         
-        await message.answer("✅ Отчет создан и отправлен в основную группу!")
+        await message.answer(
+            "✅ Отчет создан и отправлен в основную группу!",
+            reply_markup=get_main_menu()
+        )
         await state.clear()
     except ValueError:
         await message.answer("Введите корректное число:")
@@ -827,4 +918,7 @@ async def cmd_add_master(message: Message, bot: Bot):
         chat_title = message.from_user.full_name or f"Чат {chat_id}"
     
     await db.add_master_chat(chat_id, chat_title)
-    await message.answer(f"✅ Чат '{chat_title}' добавлен как чат мастера (ID: {chat_id})")
+    await message.answer(
+        f"✅ Чат '{chat_title}' добавлен как чат мастера (ID: {chat_id})",
+        reply_markup=get_main_menu()
+    )
