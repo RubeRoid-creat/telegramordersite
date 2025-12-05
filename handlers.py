@@ -1123,10 +1123,20 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
             except Exception as e:
                 print(f"Ошибка отправки отчета: {e}")
         
-        await message.answer(
-            "✅ Отчет создан и отправлен в основную группу!",
-            reply_markup=get_main_menu()
-        )
+        # Определяем, какое меню показывать
+        chat_id = message.chat.id
+        is_master = await db.is_master_chat(chat_id)
+        
+        if is_master:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=await get_master_menu()
+            )
+        else:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=get_main_menu()
+            )
         await state.clear()
     except ValueError:
         await message.answer("Введите корректное число:")
@@ -1206,11 +1216,24 @@ async def process_long_close_time(message: Message, state: FSMContext, bot: Bot)
     if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
-        except Exception as e:
-            print(f"Ошибка отправки отчета: {e}")
-    
-    await message.answer("✅ Отчет создан и отправлен в основную группу!")
-    await state.clear()
+            except Exception as e:
+                print(f"Ошибка отправки отчета: {e}")
+        
+        # Определяем, какое меню показывать
+        chat_id = message.chat.id
+        is_master = await db.is_master_chat(chat_id)
+        
+        if is_master:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=await get_master_menu()
+            )
+        else:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=get_main_menu()
+            )
+        await state.clear()
 
 
 @router.message(ReportStates.waiting_cancel_reason)
@@ -1246,11 +1269,24 @@ async def process_cancel_reason(message: Message, state: FSMContext, bot: Bot):
     if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
-        except Exception as e:
-            print(f"Ошибка отправки отчета: {e}")
-    
-    await message.answer("✅ Отчет создан и отправлен в основную группу!")
-    await state.clear()
+            except Exception as e:
+                print(f"Ошибка отправки отчета: {e}")
+        
+        # Определяем, какое меню показывать
+        chat_id = message.chat.id
+        is_master = await db.is_master_chat(chat_id)
+        
+        if is_master:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=await get_master_menu()
+            )
+        else:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=get_main_menu()
+            )
+        await state.clear()
 
 
 @router.message(ReportStates.waiting_refusal_reason)
@@ -1286,11 +1322,24 @@ async def process_refusal_reason(message: Message, state: FSMContext, bot: Bot):
     if MAIN_GROUP_ID and MAIN_GROUP_ID != 0:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
-        except Exception as e:
-            print(f"Ошибка отправки отчета: {e}")
-    
-    await message.answer("✅ Отчет создан и отправлен в основную группу!")
-    await state.clear()
+            except Exception as e:
+                print(f"Ошибка отправки отчета: {e}")
+        
+        # Определяем, какое меню показывать
+        chat_id = message.chat.id
+        is_master = await db.is_master_chat(chat_id)
+        
+        if is_master:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=await get_master_menu()
+            )
+        else:
+            await message.answer(
+                "✅ Отчет создан и отправлен в основную группу!",
+                reply_markup=get_main_menu()
+            )
+        await state.clear()
 
 
 @router.message(Command("add_master"))
