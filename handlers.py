@@ -116,20 +116,50 @@ async def cmd_cancel(message: Message, state: FSMContext):
 
 
 # Обработчик состояния создания заявки - регистрируем ПОСЛЕ команд
-# ПРИОРИТЕТ: Этот обработчик срабатывает для сообщений в состоянии waiting_order_data
-@router.message(
-    StateFilter(OrderStates.waiting_order_data),
-    F.text  # Только текстовые сообщения
-)
+# Используем проверку состояния внутри обработчика для надежности
+@router.message(F.text)  # Только текстовые сообщения
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
-    # Дополнительная проверка состояния для отладки
+    # Проверяем состояние вручную
     current_state = await state.get_state()
+    expected_state = OrderStates.waiting_order_data
+    
+    # Получаем ключи состояний для сравнения
+    # В aiogram состояние сохраняется как строка "GroupName:state_name"
+    if current_state:
+        # Если current_state - это строка, используем её напрямую
+        if isinstance(current_state, str):
+            current_state_key = current_state
+        else:
+            # Если это объект State, получаем его ключ через атрибуты
+            try:
+                current_state_key = f"{current_state.group}:{current_state.state}"
+            except AttributeError:
+                # Если нет атрибутов, используем строковое представление
+                current_state_key = str(current_state)
+    else:
+        current_state_key = None
+    
+    # Получаем ключ ожидаемого состояния
+    try:
+        expected_state_key = f"{expected_state.group}:{expected_state.state}"
+    except AttributeError:
+        expected_state_key = str(expected_state)
+    
+    # Проверяем, совпадает ли состояние
+    # Сравниваем и как объекты, и как ключи
+    state_matches = (
+        current_state == expected_state or  # Прямое сравнение объектов
+        current_state_key == expected_state_key  # Сравнение ключей
+    )
+    
+    if not state_matches:
+        return  # Не наше состояние, пропускаем обработку
+    
     print(f"DEBUG: process_order_data вызван!")
-    print(f"DEBUG: текущее состояние: {current_state}")
-    print(f"DEBUG: ожидаемое состояние: {OrderStates.waiting_order_data}")
-    print(f"DEBUG: состояния совпадают: {current_state == OrderStates.waiting_order_data}")
-    print(f"DEBUG: состояния совпадают (строка): {str(current_state) == str(OrderStates.waiting_order_data)}")
+    print(f"DEBUG: текущее состояние: {current_state} (ключ: {current_state_key})")
+    print(f"DEBUG: ожидаемое состояние: {expected_state} (ключ: {expected_state_key})")
+    print(f"DEBUG: состояния совпадают: {state_matches}")
     print(f"DEBUG: текст: {message.text}")
     print(f"DEBUG: chat_id: {message.chat.id}")
     
