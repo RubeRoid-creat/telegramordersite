@@ -14,15 +14,21 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-# Проверка, запущен ли скрипт от root
-if [ "$EUID" -eq 0 ]; then 
-    echo -e "${RED}Не запускайте этот скрипт от root!${NC}"
-    echo "Используйте: ./fix_service.sh"
-    exit 1
-fi
-
+# Определяем текущего пользователя
 CURRENT_USER=$(whoami)
-PROJECT_DIR="/home/$CURRENT_USER/projects/telegramordersite"
+
+# Определяем директорию проекта
+# Проверяем, где находится проект
+if [ -d "/root/telegramordersite" ]; then
+    PROJECT_DIR="/root/telegramordersite"
+elif [ -d "/root/projects/telegramordersite" ]; then
+    PROJECT_DIR="/root/projects/telegramordersite"
+elif [ "$CURRENT_USER" = "root" ]; then
+    # Если root, но проект не найден, используем стандартный путь
+    PROJECT_DIR="/root/projects/telegramordersite"
+else
+    PROJECT_DIR="/home/$CURRENT_USER/projects/telegramordersite"
+fi
 
 echo -e "${YELLOW}Текущий пользователь:${NC} $CURRENT_USER"
 echo -e "${YELLOW}Директория проекта:${NC} $PROJECT_DIR"
