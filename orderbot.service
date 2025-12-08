@@ -15,12 +15,12 @@ RestartSec=10
 StandardOutput=journal
 StandardError=journal
 
-# Ограничения безопасности
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=/home/YOUR_USERNAME/projects/telegramordersite
+# Ограничения безопасности (ослаблены для совместимости)
+# NoNewPrivileges=true
+# PrivateTmp=true
+# ProtectSystem=strict
+# ProtectHome=read-only
+# ReadWritePaths=/home/YOUR_USERNAME/projects/telegramordersite
 
 [Install]
 WantedBy=multi-user.target

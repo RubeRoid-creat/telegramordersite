@@ -75,12 +75,12 @@ RestartSec=10
 StandardOutput=journal
 StandardError=journal
 
-# Ограничения безопасности
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=read-only
-ReadWritePaths=$PROJECT_DIR
+# Ограничения безопасности (ослаблены для совместимости)
+# NoNewPrivileges=true
+# PrivateTmp=true
+# ProtectSystem=strict
+# ProtectHome=read-only
+# ReadWritePaths=$PROJECT_DIR
 
 [Install]
 WantedBy=multi-user.target
