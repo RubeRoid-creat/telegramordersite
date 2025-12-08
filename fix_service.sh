@@ -35,6 +35,48 @@ if [ ! -d "$PROJECT_DIR" ]; then
     exit 1
 fi
 
+# Проверяем виртуальное окружение
+if [ ! -d "$PROJECT_DIR/venv" ]; then
+    echo -e "${YELLOW}Виртуальное окружение не найдено. Создаём...${NC}"
+    cd "$PROJECT_DIR"
+    python3 -m venv venv
+    source venv/bin/activate
+    pip install --upgrade pip
+    pip install -r requirements.txt
+    echo -e "${GREEN}✓ Виртуальное окружение создано${NC}"
+else
+    echo -e "${GREEN}✓ Виртуальное окружение найдено${NC}"
+fi
+
+# Проверяем наличие Python в venv
+PYTHON_PATH="$PROJECT_DIR/venv/bin/python3"
+if [ ! -f "$PYTHON_PATH" ]; then
+    echo -e "${RED}Ошибка: Python не найден в $PYTHON_PATH${NC}"
+    echo "Пересоздаём виртуальное окружение..."
+    cd "$PROJECT_DIR"
+    rm -rf venv
+    python3 -m venv venv
+    source venv/bin/activate
+    pip install --upgrade pip
+    pip install -r requirements.txt
+    echo -e "${GREEN}✓ Виртуальное окружение пересоздано${NC}"
+else
+    echo -e "${GREEN}✓ Python найден: $PYTHON_PATH${NC}"
+    # Проверяем права на выполнение
+    if [ ! -x "$PYTHON_PATH" ]; then
+        echo -e "${YELLOW}Исправляем права на выполнение...${NC}"
+        chmod +x "$PYTHON_PATH"
+    fi
+fi
+
+# Проверяем main.py
+if [ ! -f "$PROJECT_DIR/main.py" ]; then
+    echo -e "${RED}Ошибка: main.py не найден в $PROJECT_DIR${NC}"
+    exit 1
+fi
+
+echo ""
+
 # Проверяем, существует ли файл службы
 if [ ! -f "/etc/systemd/system/orderbot.service" ]; then
     echo -e "${RED}Ошибка: Файл службы /etc/systemd/system/orderbot.service не найден${NC}"

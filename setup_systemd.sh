@@ -34,13 +34,35 @@ fi
 
 # Проверяем, существует ли виртуальное окружение
 if [ ! -d "$PROJECT_DIR/venv" ]; then
-    echo -e "${RED}Ошибка: Виртуальное окружение не найдено${NC}"
-    echo "Создайте виртуальное окружение:"
-    echo "  cd $PROJECT_DIR"
-    echo "  python3 -m venv venv"
-    echo "  source venv/bin/activate"
-    echo "  pip install -r requirements.txt"
-    exit 1
+    echo -e "${YELLOW}Виртуальное окружение не найдено. Создаём...${NC}"
+    cd "$PROJECT_DIR"
+    python3 -m venv venv
+    source venv/bin/activate
+    pip install --upgrade pip
+    pip install -r requirements.txt
+    echo -e "${GREEN}✓ Виртуальное окружение создано${NC}"
+else
+    echo -e "${GREEN}✓ Виртуальное окружение найдено${NC}"
+fi
+
+# Проверяем наличие Python в venv
+PYTHON_PATH="$PROJECT_DIR/venv/bin/python3"
+if [ ! -f "$PYTHON_PATH" ]; then
+    echo -e "${YELLOW}Python не найден в venv. Пересоздаём виртуальное окружение...${NC}"
+    cd "$PROJECT_DIR"
+    rm -rf venv
+    python3 -m venv venv
+    source venv/bin/activate
+    pip install --upgrade pip
+    pip install -r requirements.txt
+    echo -e "${GREEN}✓ Виртуальное окружение пересоздано${NC}"
+else
+    echo -e "${GREEN}✓ Python найден: $PYTHON_PATH${NC}"
+    # Проверяем права на выполнение
+    if [ ! -x "$PYTHON_PATH" ]; then
+        echo -e "${YELLOW}Исправляем права на выполнение...${NC}"
+        chmod +x "$PYTHON_PATH"
+    fi
 fi
 
 # Проверяем, существует ли .env
