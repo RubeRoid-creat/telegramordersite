@@ -251,6 +251,16 @@ class Database:
                 rows = await cursor.fetchall()
                 return [dict(row) for row in rows]
 
+    async def remove_master_chat(self, chat_id: int):
+        """Удаление чата мастера (деактивация)"""
+        async with aiosqlite.connect(self.db_path) as db:
+            await db.execute("""
+                UPDATE master_chats 
+                SET is_active = 0 
+                WHERE chat_id = ?
+            """, (chat_id,))
+            await db.commit()
+
     async def create_report(
         self,
         order_id: int,

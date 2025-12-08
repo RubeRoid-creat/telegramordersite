@@ -1605,6 +1605,16 @@ async def cmd_add_master(message: Message, bot: Bot):
     """Добавление чата мастера"""
     chat_id = message.chat.id
     
+    # Проверяем, не является ли это основной группой
+    if MAIN_GROUP_ID and chat_id == MAIN_GROUP_ID:
+        await message.answer(
+            f"❌ Ошибка: Этот чат является основной группой (ID: {chat_id}).\n"
+            f"Основная группа не может быть чатом мастера.\n\n"
+            f"Если нужно удалить основную группу из списка мастеров, используйте:\n"
+            f"/remove_master"
+        )
+        return
+    
     # Получаем название чата
     if message.chat.type in ['group', 'supergroup']:
         chat_title = message.chat.title
@@ -1614,6 +1624,33 @@ async def cmd_add_master(message: Message, bot: Bot):
     await db.add_master_chat(chat_id, chat_title)
     await message.answer(
         f"✅ Чат '{chat_title}' добавлен как чат мастера (ID: {chat_id})",
+        reply_markup=get_main_menu()
+    )
+
+
+@router.message(Command("remove_master"))
+async def cmd_remove_master(message: Message, bot: Bot):
+    """Удаление чата мастера"""
+    chat_id = message.chat.id
+    
+    # Проверяем, является ли это чатом мастера
+    is_master = await db.is_master_chat(chat_id)
+    if not is_master:
+        await message.answer(
+            f"❌ Этот чат (ID: {chat_id}) не является чатом мастера."
+        )
+        return
+    
+    # Получаем название чата
+    if message.chat.type in ['group', 'supergroup']:
+        chat_title = message.chat.title
+    else:
+        chat_title = message.from_user.full_name or f"Чат {chat_id}"
+    
+    # Удаляем из списка мастеров
+    await db.remove_master_chat(chat_id)
+    await message.answer(
+        f"✅ Чат '{chat_title}' (ID: {chat_id}) удален из списка мастеров.",
         reply_markup=get_main_menu()
     )
 
