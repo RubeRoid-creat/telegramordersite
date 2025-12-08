@@ -1,0 +1,26 @@
+[Unit]
+Description=Telegram Order Bot
+After=network.target
+Documentation=https://github.com/RubeRoid-creat/telegramordersite
+
+[Service]
+Type=simple
+User=YOUR_USERNAME
+Group=YOUR_USERNAME
+WorkingDirectory=/home/YOUR_USERNAME/projects/telegramordersite
+Environment="PATH=/home/YOUR_USERNAME/projects/telegramordersite/venv/bin"
+ExecStart=/home/YOUR_USERNAME/projects/telegramordersite/venv/bin/python3 main.py
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+# Ограничения безопасности
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/YOUR_USERNAME/projects/telegramordersite
+
+[Install]
+WantedBy=multi-user.target
