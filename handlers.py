@@ -1649,10 +1649,47 @@ async def cmd_remove_master(message: Message, bot: Bot):
     
     # Удаляем из списка мастеров
     await db.remove_master_chat(chat_id)
+    
+    # Определяем, какое меню показывать после удаления
+    # Если это основная группа, показываем основное меню
+    if MAIN_GROUP_ID and chat_id == MAIN_GROUP_ID:
+        menu = get_main_menu()
+        menu_text = f"✅ Чат '{chat_title}' (ID: {chat_id}) удален из списка мастеров.\n\nТеперь это основная группа."
+    else:
+        menu = get_main_menu()
+        menu_text = f"✅ Чат '{chat_title}' (ID: {chat_id}) удален из списка мастеров."
+    
     await message.answer(
-        f"✅ Чат '{chat_title}' (ID: {chat_id}) удален из списка мастеров.",
-        reply_markup=get_main_menu()
+        menu_text,
+        reply_markup=menu
     )
+
+
+@router.message(Command("menu", "start"))
+async def cmd_menu(message: Message):
+    """Обновление меню в зависимости от типа чата"""
+    chat_id = message.chat.id
+    
+    # Проверяем, является ли это основной группой
+    if MAIN_GROUP_ID and chat_id == MAIN_GROUP_ID:
+        await message.answer(
+            "📋 Главное меню основной группы:",
+            reply_markup=get_main_menu()
+        )
+        return
+    
+    # Проверяем, является ли это чатом мастера
+    is_master = await db.is_master_chat(chat_id)
+    if is_master:
+        await message.answer(
+            "🔧 Меню мастера:",
+            reply_markup=await get_master_menu()
+        )
+    else:
+        await message.answer(
+            "📋 Главное меню:",
+            reply_markup=get_main_menu()
+        )
 
 
 
