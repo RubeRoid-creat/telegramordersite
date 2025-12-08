@@ -7,12 +7,33 @@ from aiogram.fsm.state import State, StatesGroup
 from database import Database
 from dotenv import load_dotenv
 import os
+import sys
 
 # Загружаем переменные окружения ПЕРЕД их использованием
 load_dotenv()
 
 router = Router()
 db = Database()
+
+
+def safe_print(*args, **kwargs):
+    """Безопасный вывод с обработкой ошибок кодировки для Windows"""
+    try:
+        print(*args, **kwargs)
+    except UnicodeEncodeError:
+        # Преобразуем все аргументы в строки и удаляем проблемные символы
+        safe_args = []
+        for arg in args:
+            if isinstance(arg, str):
+                # Кодируем в ASCII, заменяя проблемные символы на '?'
+                try:
+                    # Пытаемся кодировать в cp1251 с заменой
+                    arg = arg.encode('cp1251', errors='replace').decode('cp1251')
+                except (UnicodeEncodeError, UnicodeDecodeError):
+                    # Если и это не работает, используем только ASCII
+                    arg = arg.encode('ascii', errors='replace').decode('ascii')
+            safe_args.append(str(arg))
+        print(*safe_args, **kwargs)
 
 # Middleware для отладки - логируем все входящие сообщения
 @router.message.middleware()
@@ -22,30 +43,30 @@ async def debug_middleware(handler, event, data):
     state = data.get("state")
     if state:
         current_state = await state.get_state()
-        print(f"DEBUG MIDDLEWARE: Получено сообщение - текст: {message.text}, состояние: {current_state}, chat_id: {message.chat.id}")
+        safe_print(f"DEBUG MIDDLEWARE: Получено сообщение - текст: {message.text}, состояние: {current_state}, chat_id: {message.chat.id}")
         # Проверяем, соответствует ли состояние ожидаемому
         if current_state:
             state_str = str(current_state)
             if "waiting_order_data" in state_str:
-                print(f"DEBUG MIDDLEWARE: ⚠️ Состояние waiting_order_data обнаружено! Обработчик должен сработать.")
+                safe_print(f"DEBUG MIDDLEWARE: ⚠️ Состояние waiting_order_data обнаружено! Обработчик должен сработать.")
     else:
-        print(f"DEBUG MIDDLEWARE: Получено сообщение - текст: {message.text}, состояние: None, chat_id: {message.chat.id}")
+        safe_print(f"DEBUG MIDDLEWARE: Получено сообщение - текст: {message.text}, состояние: None, chat_id: {message.chat.id}")
     
     # Продолжаем обработку и логируем результат
     try:
         # Получаем информацию о том, какой обработчик будет вызван
         handler_name = getattr(handler, '__name__', 'unknown')
         handler_qualname = getattr(handler, '__qualname__', 'unknown')
-        print(f"DEBUG MIDDLEWARE: Вызывается обработчик: {handler_name} ({handler_qualname})")
+        safe_print(f"DEBUG MIDDLEWARE: Вызывается обработчик: {handler_name} ({handler_qualname})")
         
         # Если состояние waiting_order_data, проверяем, что это правильный обработчик
         if state:
             current_state = await state.get_state()
             if current_state and "waiting_order_data" in str(current_state):
-                print(f"DEBUG MIDDLEWARE: 🔍 Состояние waiting_order_data активно, вызывается обработчик: {handler_name}")
+                safe_print(f"DEBUG MIDDLEWARE: 🔍 Состояние waiting_order_data активно, вызывается обработчик: {handler_name}")
                 if handler_name != "process_order_data" and handler_name != "call":
-                    print(f"DEBUG MIDDLEWARE: ⚠️ ВНИМАНИЕ! Состояние waiting_order_data, но вызывается {handler_name} вместо process_order_data!")
-                    print(f"DEBUG MIDDLEWARE: Это означает, что обработчик состояния не перехватил сообщение!")
+                    safe_print(f"DEBUG MIDDLEWARE: ⚠️ ВНИМАНИЕ! Состояние waiting_order_data, но вызывается {handler_name} вместо process_order_data!")
+                    safe_print(f"DEBUG MIDDLEWARE: Это означает, что обработчик состояния не перехватил сообщение!")
         
         result = await handler(event, data)
         
@@ -55,16 +76,16 @@ async def debug_middleware(handler, event, data):
             state_str_after = str(current_state_after) if current_state_after else None
             
             if current_state_after and "waiting_order_data" in state_str_after:
-                print(f"DEBUG MIDDLEWARE: ⚠️ Состояние waiting_order_data все еще активно после обработки!")
-                print(f"DEBUG MIDDLEWARE: Обработчик {handler_name} не обработал сообщение в состоянии waiting_order_data")
-                print(f"DEBUG MIDDLEWARE: Текст сообщения: {message.text}")
+                safe_print(f"DEBUG MIDDLEWARE: ⚠️ Состояние waiting_order_data все еще активно после обработки!")
+                safe_print(f"DEBUG MIDDLEWARE: Обработчик {handler_name} не обработал сообщение в состоянии waiting_order_data")
+                safe_print(f"DEBUG MIDDLEWARE: Текст сообщения: {message.text}")
             else:
-                print(f"DEBUG MIDDLEWARE: ✅ Состояние изменилось или очищено после обработки {handler_name}")
-        
-        print(f"DEBUG MIDDLEWARE: Обработчик {handler_name} вернул результат для текста: {message.text}")
+                safe_print(f"DEBUG MIDDLEWARE: ✅ Состояние изменилось или очищено после обработки {handler_name}")
+            
+            safe_print(f"DEBUG MIDDLEWARE: Обработчик {handler_name} вернул результат для текста: {message.text}")
         return result
     except Exception as e:
-        print(f"DEBUG MIDDLEWARE: Ошибка в обработчике {handler_name} для текста {message.text}: {e}")
+        safe_print(f"DEBUG MIDDLEWARE: Ошибка в обработчике {handler_name} для текста {message.text}: {e}")
         import traceback
         traceback.print_exc()
         raise
@@ -80,13 +101,13 @@ try:
         MAIN_GROUP_ID = 0
 except (ValueError, TypeError) as e:
     MAIN_GROUP_ID = 0
-    print(f"⚠️ Предупреждение: MAIN_GROUP_ID не установлен или имеет неверное значение: {_main_group_id}")
-    print(f"   Ошибка: {e}")
+    safe_print(f"⚠️ Предупреждение: MAIN_GROUP_ID не установлен или имеет неверное значение: {_main_group_id}")
+    safe_print(f"   Ошибка: {e}")
 
 if MAIN_GROUP_ID:
-    print(f"✅ MAIN_GROUP_ID установлен: {MAIN_GROUP_ID}")
+    safe_print(f"✅ MAIN_GROUP_ID установлен: {MAIN_GROUP_ID}")
 else:
-    print("⚠️ MAIN_GROUP_ID не установлен. Уведомления в основную группу не будут отправляться.")
+    safe_print("⚠️ MAIN_GROUP_ID не установлен. Уведомления в основную группу не будут отправляться.")
 
 
 async def is_main_group(message: Message) -> bool:
@@ -177,10 +198,10 @@ async def cmd_new_order(message: Message, state: FSMContext):
     
     # Проверяем, что состояние установлено
     current_state = await state.get_state()
-    print(f"DEBUG: cmd_new_order - состояние установлено: {current_state}")
-    print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
-    print(f"DEBUG: Состояния совпадают: {current_state == OrderStates.waiting_order_data}")
-    print(f"DEBUG: Состояния совпадают (строка): {str(current_state) == str(OrderStates.waiting_order_data)}")
+    safe_print(f"DEBUG: cmd_new_order - состояние установлено: {current_state}")
+    safe_print(f"DEBUG: OrderStates.waiting_order_data = {OrderStates.waiting_order_data}")
+    safe_print(f"DEBUG: Состояния совпадают: {current_state == OrderStates.waiting_order_data}")
+    safe_print(f"DEBUG: Состояния совпадают (строка): {str(current_state) == str(OrderStates.waiting_order_data)}")
     
     await message.answer(
         "Отправьте сообщение с заявкой (скопируйте и отправьте текст заявки):\n\n"
@@ -195,23 +216,23 @@ async def cmd_new_order(message: Message, state: FSMContext):
 @router.message(StateFilter(OrderStates.waiting_order_data))
 async def process_order_data(message: Message, state: FSMContext):
     """Обработка данных заявки - просто сохраняем текст сообщения"""
-    print(f"DEBUG: process_order_data вызван! Текст: {message.text}, chat_id: {message.chat.id}")
+    safe_print(f"DEBUG: process_order_data вызван! Текст: {message.text}, chat_id: {message.chat.id}")
     current_state = await state.get_state()
-    print(f"DEBUG: process_order_data - текущее состояние: {current_state}")
+    safe_print(f"DEBUG: process_order_data - текущее состояние: {current_state}")
     
     # Дополнительная проверка состояния для надежности
     if not current_state:
-        print(f"DEBUG: process_order_data - ВНИМАНИЕ! Состояние None, но StateFilter пропустил!")
+        safe_print(f"DEBUG: process_order_data - ВНИМАНИЕ! Состояние None, но StateFilter пропустил!")
         return
     
     state_str = str(current_state)
     if "waiting_order_data" not in state_str:
-        print(f"DEBUG: process_order_data - ВНИМАНИЕ! Состояние не waiting_order_data: {state_str}")
+        safe_print(f"DEBUG: process_order_data - ВНИМАНИЕ! Состояние не waiting_order_data: {state_str}")
         return
     
     # Проверяем, что это текстовое сообщение
     if not message.text:
-        print(f"DEBUG: process_order_data - не текстовое сообщение, игнорируем")
+        safe_print(f"DEBUG: process_order_data - не текстовое сообщение, игнорируем")
         return
     
     # Игнорируем команды (кроме /cancel, который обрабатывается отдельно)
@@ -227,7 +248,7 @@ async def process_order_data(message: Message, state: FSMContext):
     menu_buttons = ["📋 Список заявок", "➕ Создать новую заявку", "✔️ Завершенные заявки", 
                     "⏳ Заявки на длительном ремонте", "👥 Список мастеров", "📋 Мои заявки"]
     if message.text in menu_buttons:
-        print(f"DEBUG: process_order_data - перехвачено нажатие кнопки меню: {message.text}")
+        safe_print(f"DEBUG: process_order_data - перехвачено нажатие кнопки меню: {message.text}")
         await message.answer(
             "Вы уже в процессе создания заявки. Пожалуйста, отправьте текст заявки или используйте /cancel для отмены."
         )
@@ -240,9 +261,9 @@ async def process_order_data(message: Message, state: FSMContext):
     # Сохраняем полный текст сообщения как заявку
     try:
         order_id = await db.create_order(full_text=message.text.strip())
-        print(f"✅ Заявка #{order_id} создана")
+        safe_print(f"✅ Заявка #{order_id} создана")
     except Exception as e:
-        print(f"❌ Ошибка создания заявки: {e}")
+        safe_print(f"❌ Ошибка создания заявки: {e}")
         import traceback
         traceback.print_exc()
         await message.answer("Произошла ошибка при создании заявки. Попробуйте еще раз.")
@@ -312,12 +333,12 @@ async def process_order_data(message: Message, state: FSMContext):
 )
 async def menu_new_order(message: Message, state: FSMContext):
     """Обработчик кнопки меню - создать новую заявку"""
-    print(f"DEBUG: menu_new_order вызван, состояние: {await state.get_state()}")
+    safe_print(f"DEBUG: menu_new_order вызван, состояние: {await state.get_state()}")
     
     # Дополнительная проверка состояния для надежности
     current_state = await state.get_state()
     if current_state and "waiting_order_data" in str(current_state):
-        print(f"DEBUG: menu_new_order - игнорируем, состояние уже waiting_order_data")
+        safe_print(f"DEBUG: menu_new_order - игнорируем, состояние уже waiting_order_data")
         await message.answer("Вы уже в процессе создания заявки. Отправьте текст заявки или используйте /cancel для отмены.")
         return
     
@@ -426,10 +447,10 @@ async def process_completed_cost(message: Message, state: FSMContext, bot: Bot):
         if MAIN_GROUP_ID:
             try:
                 await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
-                print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
+                safe_print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
             except Exception as e:
-                print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
-                print(f"   Тип ошибки: {type(e).__name__}")
+                safe_print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+                safe_print(f"   Тип ошибки: {type(e).__name__}")
                 import traceback
                 traceback.print_exc()
         
@@ -547,10 +568,10 @@ async def process_long_close_time(message: Message, state: FSMContext, bot: Bot)
     if MAIN_GROUP_ID:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
-            print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
+            safe_print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
         except Exception as e:
-            print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
-            print(f"   Тип ошибки: {type(e).__name__}")
+            safe_print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+            safe_print(f"   Тип ошибки: {type(e).__name__}")
             import traceback
             traceback.print_exc()
     
@@ -611,10 +632,10 @@ async def process_cancel_reason(message: Message, state: FSMContext, bot: Bot):
     if MAIN_GROUP_ID:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
-            print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
+            safe_print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
         except Exception as e:
-            print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
-            print(f"   Тип ошибки: {type(e).__name__}")
+            safe_print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+            safe_print(f"   Тип ошибки: {type(e).__name__}")
             import traceback
             traceback.print_exc()
     
@@ -675,10 +696,10 @@ async def process_refusal_reason(message: Message, state: FSMContext, bot: Bot):
     if MAIN_GROUP_ID:
         try:
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=report_text)
-            print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
+            safe_print(f"✅ Отчет по заявке №{order_id} отправлен в основную группу {MAIN_GROUP_ID}")
         except Exception as e:
-            print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
-            print(f"   Тип ошибки: {type(e).__name__}")
+            safe_print(f"❌ Ошибка отправки отчета в основную группу {MAIN_GROUP_ID}: {e}")
+            safe_print(f"   Тип ошибки: {type(e).__name__}")
             import traceback
             traceback.print_exc()
     
@@ -783,7 +804,7 @@ async def send_order_to_chats(callback: CallbackQuery, state: FSMContext, bot: B
             await db.add_order_to_master_chat(order_id, chat_id)
             sent_count += 1
         except Exception as e:
-            print(f"Ошибка отправки в чат {chat_id}: {e}")
+            safe_print(f"Ошибка отправки в чат {chat_id}: {e}")
     
     # Отправляем уведомление в основную группу
     if MAIN_GROUP_ID and sent_count > 0:
@@ -792,10 +813,10 @@ async def send_order_to_chats(callback: CallbackQuery, state: FSMContext, bot: B
                 chat_id=MAIN_GROUP_ID,
                 text=f"✅ Заявка #{order_id} отправлена в {sent_count} чат(ов)"
             )
-            print(f"✅ Уведомление о заявке №{order_id} отправлено в основную группу {MAIN_GROUP_ID}")
+            safe_print(f"✅ Уведомление о заявке №{order_id} отправлено в основную группу {MAIN_GROUP_ID}")
         except Exception as e:
-            print(f"❌ Ошибка отправки уведомления в основную группу {MAIN_GROUP_ID}: {e}")
-            print(f"   Тип ошибки: {type(e).__name__}")
+            safe_print(f"❌ Ошибка отправки уведомления в основную группу {MAIN_GROUP_ID}: {e}")
+            safe_print(f"   Тип ошибки: {type(e).__name__}")
             import traceback
             traceback.print_exc()
     
@@ -1518,7 +1539,7 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
     try:
         await db.add_order_to_master_chat(order_id, master_chat_id)
     except Exception as e:
-        print(f"Ошибка добавления заявки в список мастера: {e}")
+        safe_print(f"Ошибка добавления заявки в список мастера: {e}")
     
     # Уведомляем основную группу
     if MAIN_GROUP_ID:
@@ -1527,10 +1548,10 @@ async def accept_order(callback: CallbackQuery, bot: Bot):
                 f"✅ Заявка №{order_id} была принята мастером {master_name} (@{master_username})"
             )
             await bot.send_message(chat_id=MAIN_GROUP_ID, text=notification)
-            print(f"✅ Уведомление о принятии заявки №{order_id} отправлено в основную группу {MAIN_GROUP_ID}")
+            safe_print(f"✅ Уведомление о принятии заявки №{order_id} отправлено в основную группу {MAIN_GROUP_ID}")
         except Exception as e:
-            print(f"❌ Ошибка отправки уведомления в основную группу {MAIN_GROUP_ID}: {e}")
-            print(f"   Тип ошибки: {type(e).__name__}")
+            safe_print(f"❌ Ошибка отправки уведомления в основную группу {MAIN_GROUP_ID}: {e}")
+            safe_print(f"   Тип ошибки: {type(e).__name__}")
             import traceback
             traceback.print_exc()
     
@@ -1608,12 +1629,12 @@ async def debug_unhandled_text(message: Message, state: FSMContext):
     # Если есть активное состояние, проверяем его
     if current_state:
         state_str = str(current_state)
-        print(f"DEBUG: debug_unhandled_text - Сообщение не обработано, состояние: {current_state}, текст: {message.text}")
+        safe_print(f"DEBUG: debug_unhandled_text - Сообщение не обработано, состояние: {current_state}, текст: {message.text}")
         
         # Если состояние waiting_order_data, но основной обработчик не сработал - обрабатываем здесь
         if "waiting_order_data" in state_str:
-            print(f"DEBUG: debug_unhandled_text - ⚠️ ВНИМАНИЕ! Состояние waiting_order_data, но process_order_data не сработал!")
-            print(f"DEBUG: debug_unhandled_text - Обрабатываем заявку в fallback обработчике")
+            safe_print(f"DEBUG: debug_unhandled_text - ⚠️ ВНИМАНИЕ! Состояние waiting_order_data, но process_order_data не сработал!")
+            safe_print(f"DEBUG: debug_unhandled_text - Обрабатываем заявку в fallback обработчике")
             
             # Игнорируем команды и кнопки меню
             if message.text and message.text.startswith('/') and message.text != '/cancel':
@@ -1629,7 +1650,7 @@ async def debug_unhandled_text(message: Message, state: FSMContext):
             # Создаем заявку
             try:
                 order_id = await db.create_order(full_text=message.text.strip())
-                print(f"✅ Заявка #{order_id} создана через fallback обработчик")
+                safe_print(f"✅ Заявка #{order_id} создана через fallback обработчик")
                 await state.update_data(order_id=order_id)
                 await state.set_state(OrderStates.waiting_chat_selection)
                 
@@ -1674,11 +1695,11 @@ async def debug_unhandled_text(message: Message, state: FSMContext):
                     reply_markup=InlineKeyboardMarkup(inline_keyboard=keyboard)
                 )
             except Exception as e:
-                print(f"❌ Ошибка создания заявки в fallback: {e}")
+                safe_print(f"❌ Ошибка создания заявки в fallback: {e}")
                 import traceback
                 traceback.print_exc()
             return
     
     # Для сообщений без активного состояния - просто игнорируем
     # Бот не должен отвечать на все сообщения в группе
-    print(f"DEBUG: debug_unhandled_text - Сообщение проигнорировано (нет активного состояния): {message.text}")
+    safe_print(f"DEBUG: debug_unhandled_text - Сообщение проигнорировано (нет активного состояния): {message.text}")

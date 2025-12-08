@@ -70,3 +70,4 @@ echo "==================================="
 echo ""
 echo "Для просмотра логов: sudo journalctl -u orderbot.service -f"
 echo ""
+

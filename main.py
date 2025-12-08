@@ -21,6 +21,26 @@ if not BOT_TOKEN:
     raise ValueError("BOT_TOKEN не установлен в .env файле")
 
 
+def safe_print(*args, **kwargs):
+    """Безопасный вывод с обработкой ошибок кодировки для Windows"""
+    try:
+        print(*args, **kwargs)
+    except UnicodeEncodeError:
+        # Преобразуем все аргументы в строки и удаляем проблемные символы
+        safe_args = []
+        for arg in args:
+            if isinstance(arg, str):
+                # Кодируем в ASCII, заменяя проблемные символы на '?'
+                try:
+                    # Пытаемся кодировать в cp1251 с заменой
+                    arg = arg.encode('cp1251', errors='replace').decode('cp1251')
+                except (UnicodeEncodeError, UnicodeDecodeError):
+                    # Если и это не работает, используем только ASCII
+                    arg = arg.encode('ascii', errors='replace').decode('ascii')
+            safe_args.append(str(arg))
+        print(*safe_args, **kwargs)
+
+
 def create_ssl_context():
     """Создание SSL-контекста с настройками для обхода проблемы слабых ключей"""
     # Создаем SSL-контекст с настройками по умолчанию
@@ -31,11 +51,11 @@ def create_ssl_context():
     # но все еще проверяет сертификат и обеспечивает безопасность
     try:
         ssl_context.set_ciphers('DEFAULT:@SECLEVEL=1')
-        print("✅ SSL-контекст настроен с SECLEVEL=1")
+        safe_print("✅ SSL-контекст настроен с SECLEVEL=1")
     except (ssl.SSLError, AttributeError, ValueError) as e:
         # Если set_ciphers не работает (например, на Windows с некоторыми версиями OpenSSL),
         # выводим предупреждение и используем контекст по умолчанию
-        print(f"⚠️ Не удалось установить SECLEVEL=1: {e}")
+        safe_print(f"⚠️ Не удалось установить SECLEVEL=1: {e}")
         print("   Используется SSL-контекст по умолчанию")
         # Пытаемся установить минимальные требования к ключам как альтернативу
         try:
@@ -85,7 +105,7 @@ async def main():
     # Инициализируем базу данных
     db = Database()
     await db.init_db()
-    print("✅ База данных инициализирована")
+    safe_print("✅ База данных инициализирована")
     
     # Создаем SSL-контекст для обхода проблемы с сертификатами
     ssl_context = create_ssl_context()
@@ -100,7 +120,7 @@ async def main():
     # Регистрируем роутер с обработчиками
     dp.include_router(router)
     
-    print("🤖 Бот запущен...")
+    safe_print("🤖 Бот запущен...")
     
     try:
         # Запускаем бота
@@ -115,5 +135,5 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        print("\n👋 Бот остановлен")
+        safe_print("\n👋 Бот остановлен")
 

@@ -299,3 +299,4 @@ sudo systemctl start orderbot.service
 2. Статус: `sudo systemctl status orderbot.service`
 3. Переменные окружения в `.env`
 4. Права доступа к файлам
+

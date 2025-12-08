@@ -192,3 +192,4 @@ echo "  Резервная копия: $BACKUP_SCRIPT"
 echo ""
 echo "Документация: $PROJECT_DIR/DEPLOY.md"
 echo ""
+
